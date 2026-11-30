@@ -1,0 +1,29 @@
+﻿using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace ECommerce.Infrastructure.Data.Migrations
+{
+    /// <inheritdoc />
+    public partial class AddUniqueDefaultAddressIndex : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.CreateIndex(
+                name: "IX_Addresses_UserId_IsDefault",
+                table: "Addresses",
+                columns: new[] { "UserId", "IsDefault" },
+                unique: true,
+                filter: "[IsDefault] = 1");
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropIndex(
+                name: "IX_Addresses_UserId_IsDefault",
+                table: "Addresses");
+        }
+    }
+}
