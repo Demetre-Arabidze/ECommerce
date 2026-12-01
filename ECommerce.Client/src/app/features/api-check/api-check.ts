@@ -1,8 +1,9 @@
 import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, map, of, startWith, Subject, switchMap } from 'rxjs';
 import { ApiError, normalizeHttpError } from '../../core/http/api-error';
-import { CategoriesApi } from './categories-api';
+import { CategoriesApi } from '../categories/categories-api';
 
 type CheckState =
   | { readonly status: 'loading' }
@@ -11,6 +12,7 @@ type CheckState =
 
 @Component({
   selector: 'app-api-check',
+  imports: [RouterLink],
   templateUrl: './api-check.html',
   styleUrl: './api-check.scss',
 })

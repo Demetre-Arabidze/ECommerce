@@ -1,0 +1,73 @@
+@let state = categories.state();
+
+<section class="hero" aria-labelledby="home-title">
+  <div class="hero-copy">
+    <p class="department">Electronics &amp; technology</p>
+    <h1 id="home-title">Technology for <span>what's next.</span></h1>
+    <a class="button hero-action" routerLink="/" fragment="categories">
+      <svg lucideGrid2x2 aria-hidden="true"></svg>
+      Explore categories
+    </a>
+  </div>
+  <img
+    class="hero-image"
+    src="images/nexora-hero.jpg"
+    width="1536"
+    height="1024"
+    alt=""
+    fetchpriority="high"
+  />
+</section>
+
+<section id="categories" class="categories" aria-labelledby="categories-title">
+  <h2 id="categories-title">Shop by category</h2>
+  @switch (state.status) {
+    @case ('loading') {
+      <app-content-state kind="loading" title="Loading categories…" />
+    }
+    @case ('error') {
+      <app-content-state
+        kind="error"
+        title="We couldn't load the categories."
+        [description]="state.error.message"
+      >
+        <button class="button button--secondary" type="button" (click)="categories.refresh()">
+          Try again
+        </button>
+      </app-content-state>
+    }
+    @case ('loaded') {
+      @if (state.categories.length) {
+        <ul class="category-grid">
+          @for (category of state.categories; track category.id) {
+            <li>
+              <a class="category-card" [routerLink]="['/categories', category.id]">
+                @let url = category.imageUrl;
+                @if (url && !failedImages().has(url)) {
+                  <img
+                    [src]="url"
+                    alt=""
+                    width="56"
+                    height="56"
+                    loading="lazy"
+                    (error)="hideImage(url)"
+                  />
+                } @else {
+                  <span class="category-symbol"><svg lucideLayers3 aria-hidden="true"></svg></span>
+                }
+                <span class="category-copy">
+                  <strong>{{ category.name }}</strong>
+                  @if (category.description) {
+                    <span>{{ category.description }}</span>
+                  }
+                </span>
+              </a>
+            </li>
+          }
+        </ul>
+      } @else {
+        <app-content-state kind="empty" title="No categories are available yet." />
+      }
+    }
+  }
+</section>

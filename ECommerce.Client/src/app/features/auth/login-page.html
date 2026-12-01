@@ -1,0 +1,38 @@
+<app-auth-frame heading="Sign in">
+  <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="pending()" novalidate>
+    <fieldset class="fields" [disabled]="pending()">
+      <legend class="visually-hidden">Nexora sign-in details</legend>
+      <app-auth-field
+        [control]="form.controls.email"
+        fieldId="login-email"
+        label="Email"
+        autocomplete="username"
+        type="email"
+        [error]="fieldMessage(form.controls.email, 'Email', 'email', error())"
+      />
+      <app-auth-field
+        [control]="form.controls.password"
+        fieldId="login-password"
+        label="Password"
+        autocomplete="current-password"
+        type="password"
+        [error]="fieldMessage(form.controls.password, 'Password', 'password', error())"
+      />
+    </fieldset>
+
+    @if (error(); as failure) {
+      <p class="submission-error" role="alert">{{ failure.message }}</p>
+    }
+
+    <button class="button submit" type="submit" [disabled]="pending()">
+      {{ pending() ? 'Signing in…' : 'Sign in' }}
+    </button>
+    @if (pending()) {
+      <span class="visually-hidden" role="status">Signing in…</span>
+    }
+  </form>
+  <p class="auth-alternative">
+    New to Nexora?
+    <a routerLink="/register" [queryParams]="{ returnUrl: returnUrl() }">Create an account</a>
+  </p>
+</app-auth-frame>

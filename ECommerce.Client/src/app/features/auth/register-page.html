@@ -1,0 +1,65 @@
+<app-auth-frame heading="Create your Nexora account">
+  <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="pending()" novalidate>
+    <fieldset class="fields" [disabled]="pending()">
+      <legend class="visually-hidden">Registration details</legend>
+      <div class="name-row">
+        <app-auth-field
+          [control]="form.controls.firstName"
+          fieldId="register-first-name"
+          label="First name"
+          autocomplete="given-name"
+          [maxLength]="50"
+          [error]="fieldMessage(form.controls.firstName, 'First name', 'firstName', error())"
+        />
+        <app-auth-field
+          [control]="form.controls.lastName"
+          fieldId="register-last-name"
+          label="Last name"
+          autocomplete="family-name"
+          [maxLength]="50"
+          [error]="fieldMessage(form.controls.lastName, 'Last name', 'lastName', error())"
+        />
+      </div>
+      <app-auth-field
+        [control]="form.controls.email"
+        fieldId="register-email"
+        label="Email"
+        autocomplete="email"
+        type="email"
+        [error]="fieldMessage(form.controls.email, 'Email', 'email', error())"
+      />
+      <app-auth-field
+        [control]="form.controls.password"
+        fieldId="register-password"
+        label="Password"
+        autocomplete="new-password"
+        type="password"
+        [hint]="passwordHint"
+        [error]="fieldMessage(form.controls.password, 'Password', 'password', error())"
+      />
+      <app-auth-field
+        [control]="form.controls.confirmPassword"
+        fieldId="register-confirm-password"
+        label="Confirm password"
+        autocomplete="new-password"
+        type="password"
+        [error]="confirmationError()"
+      />
+    </fieldset>
+
+    @if (error(); as failure) {
+      <p class="submission-error" role="alert">{{ failure.message }}</p>
+    }
+
+    <button class="button submit" type="submit" [disabled]="pending()">
+      {{ pending() ? 'Creating account…' : 'Create account' }}
+    </button>
+    @if (pending()) {
+      <span class="visually-hidden" role="status">Creating account…</span>
+    }
+  </form>
+  <p class="auth-alternative">
+    Already have an account?
+    <a routerLink="/login" [queryParams]="{ returnUrl: returnUrl() }">Sign in</a>
+  </p>
+</app-auth-frame>

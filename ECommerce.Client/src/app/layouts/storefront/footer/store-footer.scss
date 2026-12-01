@@ -1,0 +1,62 @@
+@use '../../../../styles/tokens';
+
+:host {
+  display: block;
+}
+
+.footer {
+  border-block-start: 1px solid var(--color-border);
+  background: var(--color-surface);
+  padding-block: var(--space-8);
+}
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.brand {
+  grid-column: 1 / -1;
+}
+
+.footer h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-small);
+  font-weight: 700;
+}
+
+.footer p,
+.footer ul {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.footer ul {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.footer a {
+  color: var(--color-muted);
+  text-decoration: none;
+}
+
+.footer a:hover {
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+@media (min-width: tokens.$breakpoint-tablet) {
+  .footer-grid {
+    grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr));
+  }
+
+  .brand {
+    grid-column: auto;
+  }
+}

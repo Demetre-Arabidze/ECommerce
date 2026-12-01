@@ -1,0 +1,54 @@
+:host,
+.control {
+  display: block;
+  min-width: 0;
+}
+
+label {
+  display: block;
+  margin-block-end: var(--space-2);
+  font-size: var(--font-size-small);
+  font-weight: 650;
+}
+
+.control {
+  position: relative;
+}
+
+input {
+  width: 100%;
+  min-height: 3rem;
+  border-color: var(--color-muted);
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
+.has-toggle input {
+  padding-inline-end: 3.25rem;
+}
+
+.visibility {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 0.1875rem;
+  transform: translateY(-50%);
+  color: var(--color-muted);
+}
+
+.hint,
+.error {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  color: var(--color-muted);
+}
+
+.error {
+  color: var(--color-error);
+  font-weight: 550;
+}

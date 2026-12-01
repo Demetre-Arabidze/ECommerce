@@ -1,0 +1,155 @@
+@let state = categories();
+@let user = auth.user();
+@let showShoppingLinks = !user || auth.hasCustomerAccess();
+
+<header class="site-header">
+  <div class="container header-row">
+    <app-wordmark />
+
+    <div class="product-search">
+      <label class="visually-hidden" for="product-search">Search products</label>
+      <svg lucideSearch class="search-icon" aria-hidden="true"></svg>
+      <input
+        id="product-search"
+        type="search"
+        placeholder="Search products"
+        aria-describedby="search-availability"
+        disabled
+      />
+      <span class="search-status" id="search-availability">Coming soon</span>
+    </div>
+
+    <nav class="header-actions" aria-label="Store tools">
+      @if (user) {
+        <a
+          class="icon-button"
+          routerLink="/account"
+          aria-label="Your account"
+          (click)="menuOpen.set(false)"
+        >
+          <svg lucideUserRound aria-hidden="true"></svg>
+          <span class="action-label identity">{{ user.firstName || 'Account' }}</span>
+        </a>
+        @if (auth.hasStaffAccess()) {
+          <a
+            class="icon-button desktop-action"
+            routerLink="/staff/dashboard"
+            aria-label="Staff panel"
+          >
+            <svg lucideLayoutDashboard aria-hidden="true"></svg>
+            <span class="action-label">Staff panel</span>
+          </a>
+        }
+      } @else {
+        <a
+          class="icon-button"
+          routerLink="/login"
+          aria-label="Sign in"
+          (click)="menuOpen.set(false)"
+        >
+          <svg lucideUserRound aria-hidden="true"></svg>
+          <span class="sign-in-label">Sign in</span>
+        </a>
+        <a class="icon-button desktop-action" routerLink="/register">Register</a>
+      }
+      @if (showShoppingLinks) {
+        <a class="icon-button desktop-action" routerLink="/wishlist" aria-label="Wishlist">
+          <svg lucideHeart aria-hidden="true"></svg>
+          <span class="action-label">Wishlist</span>
+        </a>
+        <a class="icon-button desktop-action" routerLink="/cart" aria-label="Cart">
+          <svg lucideShoppingBag aria-hidden="true"></svg>
+          <span class="action-label">Cart</span>
+        </a>
+      }
+      <app-theme-toggle />
+      @if (user) {
+        <button
+          type="button"
+          class="icon-button desktop-action"
+          aria-label="Sign out"
+          (click)="signOut()"
+        >
+          <svg lucideLogOut aria-hidden="true"></svg>
+        </button>
+      }
+      <button
+        #menuButton
+        type="button"
+        class="icon-button menu-toggle"
+        aria-label="Store navigation"
+        aria-controls="store-navigation"
+        [attr.aria-expanded]="menuOpen()"
+        (click)="menuOpen.set(!menuOpen())"
+      >
+        @if (menuOpen()) {
+          <svg lucideX aria-hidden="true"></svg>
+        } @else {
+          <svg lucideMenu aria-hidden="true"></svg>
+        }
+      </button>
+    </nav>
+  </div>
+
+  <nav
+    id="store-navigation"
+    class="category-bar"
+    aria-label="Store navigation and categories"
+    [class.is-open]="menuOpen()"
+  >
+    <div class="container category-row">
+      <a class="all-categories" routerLink="/" fragment="categories" (click)="menuOpen.set(false)">
+        <svg lucideGrid2x2 aria-hidden="true"></svg>
+        All categories
+      </a>
+
+      <ul class="category-links">
+        @switch (state.status) {
+          @case ('loading') {
+            <li class="category-status">Loading categories…</li>
+          }
+          @case ('error') {
+            <li class="category-status">Categories unavailable</li>
+          }
+          @case ('loaded') {
+            @for (category of state.categories; track category.id) {
+              <li>
+                <a
+                  [routerLink]="['/categories', category.id]"
+                  routerLinkActive="active"
+                  ariaCurrentWhenActive="page"
+                  (click)="menuOpen.set(false)"
+                  >{{ category.name }}</a
+                >
+              </li>
+            } @empty {
+              <li class="category-status">No categories available</li>
+            }
+          }
+        }
+      </ul>
+
+      <div class="mobile-account">
+        @if (user) {
+          <a routerLink="/account" (click)="menuOpen.set(false)">Your account</a>
+          @if (auth.hasStaffAccess()) {
+            <a routerLink="/staff/dashboard" (click)="menuOpen.set(false)">Staff panel</a>
+          }
+        } @else {
+          <a routerLink="/login" (click)="menuOpen.set(false)">Sign in</a>
+          <a routerLink="/register" (click)="menuOpen.set(false)">Register</a>
+        }
+        @if (showShoppingLinks) {
+          <a routerLink="/wishlist" (click)="menuOpen.set(false)">Wishlist</a>
+          <a routerLink="/cart" (click)="menuOpen.set(false)">Cart</a>
+        }
+        @if (user) {
+          <button type="button" (click)="signOut()">Sign out</button>
+        }
+      </div>
+      <span class="currency" aria-label="Currency: Georgian lari"
+        >GEL <span aria-hidden="true">₾</span></span
+      >
+    </div>
+  </nav>
+</header>

@@ -1,0 +1,128 @@
+@use '../../../styles/tokens';
+
+.staff-layout {
+  display: grid;
+  min-height: 100dvh;
+  grid-template:
+    'topbar' auto
+    'sidebar' auto
+    'content' 1fr / minmax(0, 1fr);
+}
+
+.topbar {
+  display: flex;
+  min-width: 0;
+  min-height: 4.375rem;
+  grid-area: topbar;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+  border-block-end: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.workspace-name {
+  flex: 1;
+  font-size: var(--font-size-small);
+  font-weight: 700;
+}
+
+.topbar-action span {
+  display: none;
+}
+
+.staff-name {
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar {
+  display: none;
+  grid-area: sidebar;
+  padding: var(--space-3);
+  border-block-end: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.sidebar.is-open {
+  display: block;
+}
+
+.sidebar-brand {
+  display: none;
+}
+
+.sidebar ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidebar nav a {
+  display: flex;
+  min-height: var(--control-height);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--color-muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sidebar nav a:is(:hover, .active) {
+  background: var(--color-accent-surface);
+  color: var(--color-link);
+}
+
+.sidebar nav svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+}
+
+.staff-content {
+  min-width: 0;
+  max-width: var(--content-width);
+  grid-area: content;
+  padding: clamp(var(--space-5), 4vw, var(--space-12));
+}
+
+@media (min-width: tokens.$breakpoint-tablet) {
+  .staff-layout {
+    grid-template:
+      'sidebar topbar' auto
+      'sidebar content' 1fr / 15rem minmax(0, 1fr);
+  }
+
+  .menu-toggle {
+    display: none;
+  }
+
+  .topbar {
+    gap: var(--space-4);
+    padding-inline: var(--space-6);
+  }
+
+  .topbar-action span {
+    display: inline;
+    font-size: var(--font-size-small);
+  }
+
+  .sidebar {
+    display: block;
+    padding: var(--space-5) var(--space-3);
+    border-block-end: 0;
+    border-inline-end: 1px solid var(--color-border);
+  }
+
+  .sidebar-brand {
+    display: block;
+    margin-block-end: var(--space-8);
+    padding-inline: var(--space-3);
+  }
+}

@@ -24,9 +24,8 @@
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
-            "styles": [
-              "src/styles.scss"
-            ]
+            "assets": [{ "glob": "**/*", "input": "public" }],
+            "styles": ["node_modules/@fontsource-variable/inter/wght.css", "src/styles.scss"]
           },
           "configurations": {
             "production": {
