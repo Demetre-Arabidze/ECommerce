@@ -1,0 +1,26 @@
+@let check = result();
+
+<section class="panel" aria-labelledby="check-title">
+  <h1 id="check-title">API connectivity</h1>
+  <p class="endpoint">
+    <code>GET {{ endpoint }}</code>
+  </p>
+
+  <div class="result" role="status">
+    @switch (check.status) {
+      @case ('loading') {
+        <p>Checking the categories endpoint…</p>
+      }
+      @case ('connected') {
+        <p class="success">Connected. Categories returned: {{ check.categoryCount }}.</p>
+      }
+      @case ('error') {
+        <p class="error">{{ check.error.message }}</p>
+      }
+    }
+  </div>
+
+  <button type="button" (click)="checkAgain()" [disabled]="check.status === 'loading'">
+    Check again
+  </button>
+</section>

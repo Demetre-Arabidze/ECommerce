@@ -1,0 +1,25 @@
+﻿$breakpoint-tablet: 48rem;
+
+@mixin theme {
+  --color-background: #edf1f6;
+  --color-surface: #ffffff;
+  --color-text: #152337;
+  --color-muted: #495a6d;
+  --color-border: #cdd6e2;
+  --color-primary: #174d91;
+  --color-primary-hover: #103970;
+  --color-on-primary: #ffffff;
+  --color-success: #17623b;
+  --color-error: #9b2828;
+  --font-family-body: system-ui, sans-serif;
+  --font-size-body: 1rem;
+  --font-size-heading: clamp(1.5rem, 4vw, 2rem);
+  --space-2: 0.5rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --radius-control: 0.5rem;
+  --radius-panel: 0.875rem;
+  --content-width: 72rem;
+}
