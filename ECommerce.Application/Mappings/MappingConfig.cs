@@ -26,7 +26,15 @@ namespace ECommerce.Application.Mappings
                     dest => dest.CategoryName,
                     src => src.Category != null
                         ? src.Category.Name
-                        : string.Empty);
+                        : string.Empty)
+                .Map(
+                    dest => dest.PrimaryImageUrl,
+                    src => src.Images
+                        .OrderByDescending(image => image.IsPrimary)
+                        .ThenBy(image => image.DisplayOrder)
+                        .ThenBy(image => image.Id)
+                        .Select(image => image.ImageUrl)
+                        .FirstOrDefault());
 
             // Product Images
             config.NewConfig<ProductImage, ProductImageDto>();

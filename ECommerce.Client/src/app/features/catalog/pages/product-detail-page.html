@@ -1,0 +1,53 @@
+@let state = result();
+
+<nav class="back" aria-label="Product navigation"><a routerLink="/products">All products</a></nav>
+
+@switch (state.status) {
+  @case ('loading') {
+    <app-page-heading title="Product details" />
+    <app-content-state kind="loading" title="Loading product…" />
+  }
+  @case ('error') {
+    @if (state.error.status === 404) {
+      <app-page-heading title="Product unavailable" />
+      <app-content-state kind="empty" title="This product could not be found." />
+    } @else {
+      <app-page-heading title="Product details" />
+      <app-content-state
+        kind="error"
+        title="The product could not be loaded."
+        [description]="state.error.message"
+      >
+        <button type="button" class="button button--secondary" (click)="retry()">Try again</button>
+      </app-content-state>
+    }
+  }
+  @case ('loaded') {
+    @if (state.value; as product) {
+      <div class="product">
+        <app-product-image [src]="product.primaryImageUrl" [alt]="product.name" loading="eager" />
+        <div class="info">
+          <p class="category">
+            <a routerLink="/products" [queryParams]="{ categoryId: product.categoryId }">{{
+              product.categoryName
+            }}</a>
+            @if (product.brand) {
+              <span>{{ product.brand }}</span>
+            }
+          </p>
+          <app-page-heading [title]="product.name" />
+          <app-product-price [pricing]="product.pricing" />
+          <p class="availability" [class.available]="product.stock > 0">
+            {{ product.stock > 0 ? 'In stock' : 'Out of stock' }}
+          </p>
+          @if (product.description) {
+            <p class="description">{{ product.description }}</p>
+          }
+        </div>
+      </div>
+    } @else {
+      <app-page-heading title="Product unavailable" />
+      <app-content-state kind="empty" title="This product could not be found." />
+    }
+  }
+}

@@ -1,0 +1,127 @@
+:host {
+  display: block;
+  height: 100%;
+  min-width: 0;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  transition:
+    border-color var(--transition-control),
+    box-shadow var(--transition-control);
+}
+
+.card:hover,
+.card:focus-within {
+  border-color: var(--color-focus);
+  box-shadow: var(--shadow-card);
+}
+
+.media {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
+}
+
+.offer {
+  position: absolute;
+  inset: var(--space-3) auto auto var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-discount);
+  font-size: var(--font-size-small);
+  font-weight: 650;
+}
+
+.body {
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto auto auto 1fr;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.metadata,
+.rating,
+.availability {
+  margin: 0;
+  font-size: var(--font-size-small);
+}
+
+.metadata,
+.rating {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.metadata,
+.reviews {
+  color: var(--color-muted);
+}
+
+.metadata span + span::before {
+  margin-inline-end: var(--space-2);
+  content: '·';
+}
+
+h3 {
+  margin: 0;
+  grid-row: 2;
+  font-size: 1rem;
+  font-weight: 680;
+  line-height: 1.3;
+}
+
+h3 a {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+h3 a:hover {
+  color: var(--color-link);
+}
+
+h3 a::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.rating {
+  grid-row: 3;
+}
+
+.rating svg {
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+  color: var(--color-warning);
+}
+
+.purchase {
+  display: grid;
+  align-self: end;
+  grid-row: 4;
+  gap: var(--space-1);
+  margin-block-start: var(--space-2);
+}
+
+.availability {
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.availability.available {
+  color: var(--color-success);
+}

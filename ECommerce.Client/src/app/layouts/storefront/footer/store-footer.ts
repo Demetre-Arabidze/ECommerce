@@ -18,6 +18,7 @@ import { Wordmark } from '../../../shared/ui/wordmark/wordmark';
           <h2 id="footer-shop">Shop</h2>
           <ul>
             <li><a routerLink="/">Home</a></li>
+            <li><a routerLink="/products">All products</a></li>
             <li><a routerLink="/" fragment="categories">All categories</a></li>
           </ul>
         </nav>

@@ -1,0 +1,222 @@
+@let state = result();
+@let categoryState = categories.state();
+@let priceInvalid =
+  filters.touched && (filters.hasError('invalidPrice') || filters.hasError('reversedPrices'));
+
+<header class="catalog-heading">
+  <nav aria-label="Breadcrumb">
+    <a routerLink="/">Home</a><span aria-current="page">Products</span>
+  </nav>
+  <app-page-heading title="Products" />
+</header>
+
+<div class="catalog-layout">
+  <aside class="filters" aria-label="Product filters">
+    <div class="filter-header">
+      <h2>Filters</h2>
+      <button
+        type="button"
+        class="button button--secondary filter-toggle"
+        aria-controls="catalog-filters"
+        [attr.aria-expanded]="filtersOpen()"
+        (click)="filtersOpen.set(!filtersOpen())"
+      >
+        <svg lucideSlidersHorizontal aria-hidden="true"></svg>
+        Filters
+      </button>
+      <button type="button" class="text-button" (click)="clearFilters()">Clear all</button>
+    </div>
+
+    <form
+      id="catalog-filters"
+      [class.open]="filtersOpen()"
+      [formGroup]="filters"
+      (ngSubmit)="applyFilters()"
+      novalidate
+    >
+      <div class="field">
+        <label for="filter-category">Category</label>
+        <select id="filter-category" formControlName="categoryId">
+          <option [ngValue]="null">All categories</option>
+          @if (categoryState.status === 'loaded') {
+            @for (category of categoryState.categories; track category.id) {
+              <option [ngValue]="category.id">{{ category.name }}</option>
+            }
+          }
+          @if (unlistedCategoryId(); as selectedId) {
+            <option [ngValue]="selectedId">Selected category</option>
+          }
+        </select>
+        @if (categoryState.status === 'loading') {
+          <p class="hint" role="status">Loading categories…</p>
+        } @else if (categoryState.status === 'error') {
+          <p class="hint">
+            Categories could not be loaded.
+            <button type="button" class="text-button" (click)="categories.refresh()">Retry</button>
+          </p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="filter-brand">Brand</label>
+        <input
+          id="filter-brand"
+          type="text"
+          formControlName="brand"
+          maxlength="100"
+          placeholder="Exact brand name"
+        />
+      </div>
+
+      <fieldset class="price-filter">
+        <legend>Original price in GEL</legend>
+        <div class="price-fields">
+          <div class="field">
+            <label for="filter-min">Minimum</label>
+            <input
+              id="filter-min"
+              type="number"
+              formControlName="minPrice"
+              min="0"
+              step="any"
+              [attr.aria-invalid]="priceInvalid"
+              [attr.aria-describedby]="priceInvalid ? 'price-error' : null"
+            />
+          </div>
+          <div class="field">
+            <label for="filter-max">Maximum</label>
+            <input
+              id="filter-max"
+              type="number"
+              formControlName="maxPrice"
+              min="0"
+              step="any"
+              [attr.aria-invalid]="priceInvalid"
+              [attr.aria-describedby]="priceInvalid ? 'price-error' : null"
+            />
+          </div>
+        </div>
+        @if (
+          filters.touched &&
+          (filters.hasError('invalidPrice') || filters.hasError('reversedPrices'))
+        ) {
+          <p role="alert" class="price-error" id="price-error">
+            {{
+              filters.hasError('reversedPrices')
+                ? 'Minimum price must be at or below maximum price.'
+                : 'Enter valid nonnegative prices.'
+            }}
+          </p>
+        }
+      </fieldset>
+
+      <div class="field">
+        <label for="filter-stock">Availability</label>
+        <select id="filter-stock" formControlName="inStock">
+          <option [ngValue]="null">Any availability</option>
+          <option [ngValue]="true">In stock</option>
+          <option [ngValue]="false">Out of stock</option>
+        </select>
+      </div>
+
+      <button type="submit" class="button">Apply filters</button>
+    </form>
+  </aside>
+
+  <section class="results" aria-label="Catalog results">
+    <div class="toolbar">
+      <form
+        class="catalog-search"
+        role="search"
+        aria-label="Catalog search"
+        (submit)="$event.preventDefault(); applySearch()"
+      >
+        <label class="visually-hidden" for="catalog-search">Search products</label>
+        <input
+          id="catalog-search"
+          type="search"
+          [formControl]="search"
+          maxlength="200"
+          placeholder="Search products"
+        />
+        <button type="submit" class="icon-button" aria-label="Search catalog">
+          <svg lucideSearch aria-hidden="true"></svg>
+        </button>
+      </form>
+      <div class="sort">
+        <label for="catalog-sort">Sort by</label>
+        <select id="catalog-sort" [formControl]="sort">
+          <option value="newest">Newest</option>
+          <option value="oldest">Oldest</option>
+          <option value="priceasc">Original price, low to high</option>
+          <option value="pricedesc">Original price, high to low</option>
+          <option value="nameasc">Name, A to Z</option>
+          <option value="namedesc">Name, Z to A</option>
+        </select>
+      </div>
+    </div>
+
+    @switch (state.status) {
+      @case ('loading') {
+        <app-content-state kind="loading" title="Loading products…" />
+      }
+      @case ('error') {
+        <app-content-state
+          kind="error"
+          title="Products could not be loaded."
+          [description]="state.error.message"
+        >
+          <button type="button" class="button button--secondary" (click)="retry()">
+            Try again
+          </button>
+        </app-content-state>
+      }
+      @case ('loaded') {
+        @let page = state.value;
+        <p class="result-count" role="status">
+          {{ page.totalCount }} {{ page.totalCount === 1 ? 'product' : 'products' }}
+        </p>
+        @if (page.items.length) {
+          <ul class="product-grid">
+            @for (product of page.items; track product.id) {
+              <li><app-product-card [product]="product" /></li>
+            }
+          </ul>
+          @if (page.totalPages > 1) {
+            <nav class="pagination" aria-label="Product pages">
+              <button
+                type="button"
+                class="button button--secondary"
+                [disabled]="!page.hasPreviousPage"
+                (click)="goToPage(page.pageNumber - 1)"
+              >
+                Previous
+              </button>
+              <span>Page {{ page.pageNumber }} of {{ page.totalPages }}</span>
+              <button
+                type="button"
+                class="button button--secondary"
+                [disabled]="!page.hasNextPage"
+                (click)="goToPage(page.pageNumber + 1)"
+              >
+                Next
+              </button>
+            </nav>
+          }
+        } @else if (page.totalCount > 0) {
+          <app-content-state kind="empty" title="This page is unavailable.">
+            <button type="button" class="button button--secondary" (click)="goToPage(1)">
+              Go to first page
+            </button>
+          </app-content-state>
+        } @else {
+          <app-content-state kind="empty" title="No products match your search or filters.">
+            <button type="button" class="button button--secondary" (click)="clearFilters()">
+              Clear filters
+            </button>
+          </app-content-state>
+        }
+      }
+    }
+  </section>
+</div>

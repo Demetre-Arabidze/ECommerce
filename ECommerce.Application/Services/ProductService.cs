@@ -168,7 +168,7 @@ namespace ECommerce.Application.Services
             var savedProduct = await _productRepository
                 .GetReadOnlyByIdAsync(product.Id);
 
-            return _mapper.Map<ProductDto>(savedProduct!);
+            return await MapProductAsync(savedProduct!);
         }
 
         // UPDATE PRODUCT
@@ -213,7 +213,7 @@ namespace ECommerce.Application.Services
             var updatedProduct = await _productRepository
                 .GetReadOnlyByIdAsync(id);
 
-            return _mapper.Map<ProductDto>(updatedProduct!);
+            return await MapProductAsync(updatedProduct!);
         }
 
         // SOFT DELETE PRODUCT

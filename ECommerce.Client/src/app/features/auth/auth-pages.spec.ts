@@ -9,6 +9,7 @@ import { authFixture } from '../../core/auth/auth.fixtures';
 import { SESSION_KEY } from '../../core/auth/auth-session';
 import { AuthService } from '../../core/auth/auth.service';
 import { jwtInterceptor } from '../../core/auth/jwt.interceptor';
+import { productPage } from '../catalog/product.fixtures';
 
 const api = environment.apiBaseUrl;
 
@@ -51,7 +52,7 @@ describe('Nexora authentication pages', () => {
 
   function submit(harness: RouterTestingHarness): void {
     harness
-      .routeNativeElement!.querySelector('form')!
+      .routeNativeElement!.querySelector('app-auth-frame form')!
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     harness.detectChanges();
   }
@@ -89,7 +90,9 @@ describe('Nexora authentication pages', () => {
     submit(harness);
 
     expect(
-      harness.routeNativeElement?.querySelector<HTMLButtonElement>('form [type=submit]')?.disabled,
+      harness.routeNativeElement?.querySelector<HTMLButtonElement>(
+        'app-auth-frame form [type=submit]',
+      )?.disabled,
     ).toBe(true);
     http.expectOne({ method: 'POST', url: api + '/auth/login' }).flush(authFixture());
 
@@ -113,11 +116,13 @@ describe('Nexora authentication pages', () => {
     harness.detectChanges();
 
     expect(TestBed.inject(Router).url).toBe('/login');
-    expect(harness.routeNativeElement?.querySelector('form [role=alert]')?.textContent).toContain(
-      'Invalid email or password.',
-    );
     expect(
-      harness.routeNativeElement?.querySelector<HTMLButtonElement>('form [type=submit]')?.disabled,
+      harness.routeNativeElement?.querySelector('app-auth-frame form [role=alert]')?.textContent,
+    ).toContain('Invalid email or password.');
+    expect(
+      harness.routeNativeElement?.querySelector<HTMLButtonElement>(
+        'app-auth-frame form [type=submit]',
+      )?.disabled,
     ).toBe(false);
   });
 
@@ -165,6 +170,11 @@ describe('Nexora authentication pages', () => {
     harness.detectChanges();
 
     expect(TestBed.inject(Router).url).toBe('/');
+    http
+      .expectOne(
+        (request) => request.url === api + '/products' && request.params.get('pageSize') === '8',
+      )
+      .flush(productPage([], 1, 8));
     expect(TestBed.inject(AuthService).hasCustomerAccess()).toBe(true);
   });
 
@@ -191,9 +201,9 @@ describe('Nexora authentication pages', () => {
         { status: 409, statusText: 'Conflict' },
       );
     harness.detectChanges();
-    expect(harness.routeNativeElement?.querySelector('form [role=alert]')?.textContent).toContain(
-      'An account with this email already exists.',
-    );
+    expect(
+      harness.routeNativeElement?.querySelector('app-auth-frame form [role=alert]')?.textContent,
+    ).toContain('An account with this email already exists.');
     expect(TestBed.inject(AuthService).isAuthenticated()).toBe(false);
   });
 });

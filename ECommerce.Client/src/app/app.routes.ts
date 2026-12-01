@@ -1,5 +1,5 @@
-import { isDevMode } from '@angular/core';
-import { Routes } from '@angular/router';
+import { inject, isDevMode } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import {
   authenticationGuard,
   customerGuard,
@@ -47,9 +47,24 @@ export const routes: Routes = [
       },
       {
         path: 'categories/:id',
-        title: 'Category | Nexora',
+        redirectTo: ({ params, queryParams }) =>
+          inject(Router).createUrlTree(['/products'], {
+            queryParams: { ...queryParams, categoryId: params['id'] },
+          }),
+      },
+      {
+        path: 'products',
+        title: 'Products | Nexora',
         loadComponent: () =>
-          import('./features/categories/category-page').then((page) => page.CategoryPage),
+          import('./features/catalog/pages/catalog-page').then((page) => page.CatalogPage),
+      },
+      {
+        path: 'products/:id',
+        title: 'Product details | Nexora',
+        loadComponent: () =>
+          import('./features/catalog/pages/product-detail-page').then(
+            (page) => page.ProductDetailPage,
+          ),
       },
       {
         path: 'login',

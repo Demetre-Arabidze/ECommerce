@@ -16,6 +16,8 @@ describe('post-login destinations', () => {
     [['Admin'], '/account', '/account'],
     [['Admin'], null, '/staff/dashboard'],
     [['Customer'], '/categories/9', '/categories/9'],
+    [['Customer'], '/products?search=phone', '/products?search=phone'],
+    [['Customer'], '/products/17', '/products/17'],
     [['Customer'], 'https://example.test/cart', '/'],
     [['Customer'], '//example.test/cart', '/'],
     [['Customer'], '/\\example.test/cart', '/'],

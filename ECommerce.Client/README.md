@@ -1,6 +1,6 @@
 # Nexora storefront
 
-Nexora is the visual identity of the existing `ecommerce-client` Angular 22 application. The Angular client includes the storefront, the staff layout, shared light and dark themes, and authentication against the ASP.NET Core API.
+Nexora is the visual identity of the existing `ecommerce-client` Angular 22 application. The Angular client includes a storefront and product catalog, shared light and dark themes, authentication, and a staff layout.
 
 ## Run locally
 
@@ -12,7 +12,7 @@ npm ci
 npm start
 ```
 
-Open [the storefront](http://localhost:4200), [the staff layout](http://localhost:4200/staff), or [the development API check](http://localhost:4200/dev/api-check). Product search and shopping tools show their current availability. The staff routes require Admin or StoreManager. The current staff pages are placeholders and make no administrative API requests.
+Open [the storefront](http://localhost:4200), [the staff layout](http://localhost:4200/staff), or [the development API check](http://localhost:4200/dev/api-check). Product search opens the catalog. Cart and wishlist routes show availability placeholders. The staff routes require Admin or StoreManager. The current staff pages are placeholders and make no administrative API requests.
 
 From the repository root in a second terminal, start the backend with `dotnet run --project ECommerce_API --launch-profile https`. If the browser does not trust the local development certificate, run `dotnet dev-certs https --trust` and verify that [the categories endpoint](https://localhost:7069/api/categories) opens directly. The storefront and diagnostic page use this endpoint. Start Angular on `localhost:4200` to match the backend's development CORS policy.
 
@@ -30,6 +30,14 @@ The browser keeps the JWT and session metadata in sessionStorage for the current
 2. Sign in as an existing Customer after opening /orders. Expect the order placeholder, then open /account to verify the API profile. Reload the page to verify restoration. Opening /staff should show access denied.
 3. Sign out. Sign in as an existing StoreManager or Admin from /login and expect /staff/dashboard. A staff-only account opening /cart should see access denied. An account assigned Customer plus a staff role can open both areas.
 4. For a registration check, use a new email address only when your test database can accept a new Customer record. Check that registration signs in immediately, then sign out and verify /account returns to sign-in.
+
+## Product catalog
+
+Open [Products](http://localhost:4200/products) to browse the live ASP.NET Core catalog. Search text, exact brand and category filters, original price range, availability, sort, and pagination are stored in the URL. The frontend uses the backend result count, GEL pricing, and ratings. Older category links redirect to the catalog with their category selected.
+
+When the backend is running with the Phase 4 build, browse a product with and without an image or reviews, then open a product detail link. The catalog and detail response include the primary image URL. The browser loads the image directly when present. Products without an image show a local fallback.
+
+The homepage uses one page of eight products sorted by newest. It shows offers only among those results. The product details route shows basic information, availability and pricing.
 
 ## Build and test
 

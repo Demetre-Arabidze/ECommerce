@@ -4,9 +4,9 @@
   <div class="hero-copy">
     <p class="department">Electronics &amp; technology</p>
     <h1 id="home-title">Technology for <span>what's next.</span></h1>
-    <a class="button hero-action" routerLink="/" fragment="categories">
+    <a class="button hero-action" routerLink="/products">
       <svg lucideGrid2x2 aria-hidden="true"></svg>
-      Explore categories
+      Shop products
     </a>
   </div>
   <img
@@ -41,7 +41,11 @@
         <ul class="category-grid">
           @for (category of state.categories; track category.id) {
             <li>
-              <a class="category-card" [routerLink]="['/categories', category.id]">
+              <a
+                class="category-card"
+                routerLink="/products"
+                [queryParams]="{ categoryId: category.id }"
+              >
                 @let url = category.imageUrl;
                 @if (url && !failedImages().has(url)) {
                   <img
@@ -71,3 +75,48 @@
     }
   }
 </section>
+
+<section class="product-section" aria-labelledby="latest-title">
+  <div class="section-heading">
+    <h2 id="latest-title">Latest products</h2>
+    <a routerLink="/products">Browse all products</a>
+  </div>
+  @let newest = latest();
+  @switch (newest.status) {
+    @case ('loading') {
+      <app-content-state kind="loading" title="Loading products?" />
+    }
+    @case ('error') {
+      <app-content-state
+        kind="error"
+        title="Latest products could not be loaded."
+        [description]="newest.error.message"
+      >
+        <button type="button" class="button button--secondary" (click)="retryProducts()">
+          Try again
+        </button>
+      </app-content-state>
+    }
+    @case ('loaded') {
+      @if (newest.value.items.length) {
+        <ul class="product-grid">
+          @for (product of newest.value.items; track product.id) {
+            <li><app-product-card [product]="product" /></li>
+          }
+        </ul>
+      } @else {
+        <app-content-state kind="empty" title="No products are available yet." />
+      }
+    }
+  }
+</section>
+@if (recentOffers().length) {
+  <section class="product-section" aria-labelledby="offers-title">
+    <div class="section-heading"><h2 id="offers-title">Offers among the latest products</h2></div>
+    <ul class="product-grid">
+      @for (product of recentOffers(); track product.id) {
+        <li><app-product-card [product]="product" /></li>
+      }
+    </ul>
+  </section>
+}

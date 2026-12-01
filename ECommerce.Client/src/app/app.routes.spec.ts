@@ -1,15 +1,18 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
+import { NavigationEnd, Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { filter, firstValueFrom } from 'rxjs';
 import { environment } from '../environments/environment';
 import { routes } from './app.routes';
 import { authFixture } from './core/auth/auth.fixtures';
 import { SESSION_KEY } from './core/auth/auth-session';
 import { jwtInterceptor } from './core/auth/jwt.interceptor';
+import { productPage } from './features/catalog/product.fixtures';
 
 const categoriesUrl = environment.apiBaseUrl + '/categories';
+const productsUrl = environment.apiBaseUrl + '/products';
 
 describe('Nexora routes', () => {
   let http: HttpTestingController;
@@ -37,6 +40,9 @@ describe('Nexora routes', () => {
 
   it('shares one category request with the navigation and homepage', async () => {
     const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((request) => request.url === productsUrl && request.params.get('pageSize') === '8')
+      .flush(productPage([], 1, 8));
     const shell = harness.routeNativeElement!;
     expect(shell.querySelector('#categories')?.textContent).toContain('Loading categories');
 
@@ -46,15 +52,25 @@ describe('Nexora routes', () => {
     harness.detectChanges();
 
     expect(shell.querySelector('#store-navigation')?.textContent).toContain('Test category');
-    expect(shell.querySelector('#categories a')?.getAttribute('href')).toBe('/categories/1');
+    expect(shell.querySelector('#categories a')?.getAttribute('href')).toBe(
+      '/products?categoryId=1',
+    );
     await harness.navigateByUrl('/categories/1');
-    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Test category');
-    expect(harness.routeNativeElement?.textContent).toContain('Product browsing is coming soon.');
+    http
+      .expectOne(
+        (request) => request.url === productsUrl && request.params.get('categoryId') === '1',
+      )
+      .flush(productPage());
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Products');
+    expect(TestBed.inject(Router).url).toBe('/products?categoryId=1');
     http.expectNone(categoriesUrl);
   });
 
   it('offers a retry after an API error and displays an empty collection honestly', async () => {
     const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((request) => request.url === productsUrl && request.params.get('pageSize') === '8')
+      .flush(productPage([], 1, 8));
     const shell = harness.routeNativeElement!;
     http
       .expectOne(categoriesUrl)
@@ -78,6 +94,9 @@ describe('Nexora routes', () => {
 
   it('toggles storefront mobile navigation and returns keyboard focus on Escape', async () => {
     const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((request) => request.url === productsUrl && request.params.get('pageSize') === '8')
+      .flush(productPage([], 1, 8));
     http.expectOne(categoriesUrl).flush([]);
     const menu = harness.routeNativeElement!.querySelector<HTMLButtonElement>(
       'button[aria-controls="store-navigation"]',
@@ -170,6 +189,27 @@ describe('Nexora routes', () => {
       'Profile Fixture',
     );
     expect(harness.routeNativeElement?.querySelector('dl')?.textContent).toContain(session.email);
+  });
+
+  it('submits a storewide search from a non-catalog page', async () => {
+    const harness = await RouterTestingHarness.create('/login');
+    http.expectOne(categoriesUrl).flush([]);
+    const shell = harness.routeNativeElement!;
+    const search = shell.querySelector<HTMLInputElement>('#product-search')!;
+    search.value = '  headphones  ';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    const router = TestBed.inject(Router);
+    const navigation = firstValueFrom(
+      router.events.pipe(filter((event) => event instanceof NavigationEnd)),
+    );
+    search.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await navigation;
+    http
+      .expectOne(
+        (request) => request.url === productsUrl && request.params.get('search') === 'headphones',
+      )
+      .flush(productPage());
+    expect(TestBed.inject(Router).url).toBe('/products?search=headphones');
   });
 
   it('preserves the development API check and reports results on the dedicated route', async () => {

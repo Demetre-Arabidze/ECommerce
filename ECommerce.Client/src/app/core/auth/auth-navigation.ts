@@ -24,7 +24,7 @@ function accessFor(url: string): Access | null {
   }
 
   const path = cleanPath(url);
-  if (path === '' || /^\/categories\/-?\d+$/.test(path)) {
+  if (path === '' || path === '/products' || /^\/(?:categories|products)\/-?\d+$/.test(path)) {
     return 'public';
   }
   if (path === '/account') {

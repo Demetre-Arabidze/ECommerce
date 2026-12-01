@@ -6,18 +6,26 @@
   <div class="container header-row">
     <app-wordmark />
 
-    <div class="product-search">
+    <form
+      class="product-search"
+      role="search"
+      aria-label="Store search"
+      (submit)="submitSearch($event)"
+    >
       <label class="visually-hidden" for="product-search">Search products</label>
-      <svg lucideSearch class="search-icon" aria-hidden="true"></svg>
       <input
         id="product-search"
         type="search"
+        #storeSearch
+        [value]="search()"
+        (input)="search.set(storeSearch.value)"
+        maxlength="200"
         placeholder="Search products"
-        aria-describedby="search-availability"
-        disabled
       />
-      <span class="search-status" id="search-availability">Coming soon</span>
-    </div>
+      <button class="icon-button search-button" type="submit" aria-label="Search products">
+        <svg lucideSearch aria-hidden="true"></svg>
+      </button>
+    </form>
 
     <nav class="header-actions" aria-label="Store tools">
       @if (user) {
@@ -98,9 +106,9 @@
     [class.is-open]="menuOpen()"
   >
     <div class="container category-row">
-      <a class="all-categories" routerLink="/" fragment="categories" (click)="menuOpen.set(false)">
+      <a class="all-categories" routerLink="/products" (click)="menuOpen.set(false)">
         <svg lucideGrid2x2 aria-hidden="true"></svg>
-        All categories
+        All products
       </a>
 
       <ul class="category-links">
@@ -115,8 +123,15 @@
             @for (category of state.categories; track category.id) {
               <li>
                 <a
-                  [routerLink]="['/categories', category.id]"
+                  routerLink="/products"
+                  [queryParams]="{ categoryId: category.id }"
                   routerLinkActive="active"
+                  [routerLinkActiveOptions]="{
+                    paths: 'exact',
+                    queryParams: 'subset',
+                    matrixParams: 'ignored',
+                    fragment: 'ignored',
+                  }"
                   ariaCurrentWhenActive="page"
                   (click)="menuOpen.set(false)"
                   >{{ category.name }}</a

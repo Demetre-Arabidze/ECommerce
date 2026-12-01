@@ -153,3 +153,28 @@
     max-height: 30rem;
   }
 }
+
+.product-section {
+  margin-block-start: var(--space-12);
+}
+
+.section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block-end: var(--space-5);
+}
+
+.section-heading h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 2.125rem);
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+}
+
+.section-heading a {
+  font-size: var(--font-size-small);
+  font-weight: 650;
+}

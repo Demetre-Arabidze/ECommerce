@@ -1,0 +1,45 @@
+@let item = product();
+
+<article class="card">
+  <div class="media">
+    <app-product-image [src]="item.primaryImageUrl" />
+    @if (item.pricing.hasDiscount) {
+      <span class="offer" [title]="item.pricing.discountName ?? ''">Offer</span>
+    }
+  </div>
+  <div class="body">
+    @if (item.brand || item.categoryName) {
+      <p class="metadata">
+        @if (item.brand) {
+          <span>{{ item.brand }}</span>
+        }
+        @if (item.categoryName) {
+          <span>{{ item.categoryName }}</span>
+        }
+      </p>
+    }
+    <h3>
+      <a [routerLink]="['/products', item.id]">{{ item.name }}</a>
+    </h3>
+    <p class="rating">
+      @if (item.reviewCount > 0) {
+        <svg lucideStar aria-hidden="true"></svg>
+        <span
+          >{{ item.averageRating | number: '1.1-1' }}
+          <span class="visually-hidden">out of 5</span></span
+        >
+        <span class="reviews"
+          >({{ item.reviewCount }} {{ item.reviewCount === 1 ? 'review' : 'reviews' }})</span
+        >
+      } @else {
+        <span class="reviews">No reviews yet</span>
+      }
+    </p>
+    <div class="purchase">
+      <app-product-price [pricing]="item.pricing" />
+      <p [class.available]="item.stock > 0" class="availability">
+        {{ item.stock > 0 ? 'In stock' : 'Out of stock' }}
+      </p>
+    </div>
+  </div>
+</article>

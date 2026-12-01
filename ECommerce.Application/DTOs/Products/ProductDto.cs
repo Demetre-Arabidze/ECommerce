@@ -14,6 +14,7 @@ namespace ECommerce.Application.DTOs.Products
         public string CategoryName { get; set; } = string.Empty;
 
         public string? Brand { get; set; }
+        public string? PrimaryImageUrl { get; set; }
         public int Stock { get; set; }
         public int MinimumStock { get; set; }
 
