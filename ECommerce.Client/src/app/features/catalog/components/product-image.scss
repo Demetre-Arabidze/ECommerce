@@ -1,7 +1,7 @@
 :host {
   display: grid;
   overflow: hidden;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: var(--product-image-ratio, 4 / 3);
   background: var(--color-surface-muted);
 }
 
@@ -17,7 +17,7 @@ img {
   place-content: center;
   justify-items: center;
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--product-image-placeholder-padding, var(--space-3));
   color: var(--color-muted-on-tint);
   font-size: var(--font-size-small);
   text-align: center;
@@ -25,7 +25,7 @@ img {
 
 .symbol {
   display: grid;
-  width: clamp(3rem, 6vw, 4.5rem);
+  width: var(--product-image-symbol-size, clamp(3rem, 6vw, 4.5rem));
   aspect-ratio: 1;
   place-items: center;
   border: 1px solid var(--color-border);

@@ -37,7 +37,15 @@ Open [Products](http://localhost:4200/products) to browse the live ASP.NET Core 
 
 When the backend is running with the Phase 4 build, browse a product with and without an image or reviews, then open a product detail link. The catalog and detail response include the primary image URL. The browser loads the image directly when present. Products without an image show a local fallback.
 
-The homepage uses one page of eight products sorted by newest. It shows offers only among those results. The product details route shows basic information, availability and pricing.
+The homepage uses one page of eight products sorted by newest. It shows offers only among those results. The product details route shows availability, pricing and savings, a gallery, specifications, and public reviews.
+
+## Product details and reviews
+
+Open a product from the live catalog. Test the gallery, specifications, rating breakdown, and public review pages. The gallery, specifications, public ratings, and public review list can each retry independently.
+
+To test review management, use an authorized Customer account and an existing delivered order that contains the selected product. Write a review only when the backend reports eligibility and the test database is approved for review writes. Confirm that the review and rating summary refresh, then test editing and confirmed deletion with an approved test review. An existing review remains manageable when hidden, and the public list and ratings use the backend?s published results.
+
+Cart, wishlist, and quantity controls are placeholders on the product page.
 
 ## Build and test
 

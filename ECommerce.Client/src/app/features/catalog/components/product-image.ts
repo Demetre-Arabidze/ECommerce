@@ -6,12 +6,14 @@ import { LucidePackage } from '@lucide/angular';
   imports: [LucidePackage],
   template: `
     @let url = src();
-    @if (url && failedUrl() !== url) {
-      <img [src]="url" [alt]="alt()" [loading]="loading()" (error)="failedUrl.set(url)" />
+    @if (url && !failedUrls().has(url)) {
+      <img [src]="url" [alt]="alt()" [loading]="loading()" (error)="hideImage(url)" />
     } @else {
       <div class="placeholder">
         <span class="symbol"><svg lucidePackage aria-hidden="true"></svg></span>
-        <span>Image unavailable</span>
+        @if (showFallbackText()) {
+          <span>Image unavailable</span>
+        }
       </div>
     }
   `,
@@ -20,6 +22,11 @@ import { LucidePackage } from '@lucide/angular';
 export class ProductImage {
   readonly src = input<string | null>();
   readonly alt = input('');
+  readonly showFallbackText = input(true);
   readonly loading = input<'lazy' | 'eager'>('lazy');
-  protected readonly failedUrl = signal<string | null>(null);
+  protected readonly failedUrls = signal<ReadonlySet<string>>(new Set());
+
+  protected hideImage(url: string): void {
+    this.failedUrls.update((failed) => new Set([...failed, url]));
+  }
 }

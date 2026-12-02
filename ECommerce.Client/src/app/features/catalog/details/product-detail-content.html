@@ -1,0 +1,140 @@
+@let item = product();
+@let score = rating();
+
+<div class="product-overview">
+  <app-product-gallery
+    [productId]="item.id"
+    [productName]="item.name"
+    [primaryImageUrl]="item.primaryImageUrl"
+  />
+
+  <div class="product-info">
+    @if (item.brand) {
+      <p class="brand">{{ item.brand }}</p>
+    }
+    <app-page-heading [title]="item.name" />
+
+    <a
+      class="review-jump"
+      [routerLink]="['/products', item.id]"
+      fragment="product-reviews"
+      queryParamsHandling="preserve"
+    >
+      @if (score.count > 0) {
+        <svg lucideStar aria-hidden="true"></svg>
+        <span>{{ score.average | number: '1.1-1' }} out of 5</span>
+        <span class="rating-count"
+          >{{ score.count }} {{ score.count === 1 ? 'review' : 'reviews' }}</span
+        >
+      } @else {
+        <span>No reviews yet</span>
+      }
+    </a>
+
+    <div class="pricing">
+      <app-product-price [pricing]="item.pricing" />
+      @if (item.pricing.hasDiscount) {
+        <div class="saving">
+          <span>Save {{ item.pricing.discountAmount | gelPrice }}</span>
+          @if (item.pricing.discountName) {
+            <span>{{ item.pricing.discountName }}</span>
+          }
+        </div>
+      }
+    </div>
+
+    <p class="availability" [class.available]="item.stock > 0">
+      {{ item.stock > 0 ? 'In stock' : 'Out of stock' }}
+    </p>
+
+    <div class="order-actions" aria-describedby="order-availability">
+      <div class="quantity">
+        <label for="product-quantity">Quantity</label>
+        <select id="product-quantity" disabled aria-describedby="order-availability">
+          <option value="1">1</option>
+        </select>
+      </div>
+      <button type="button" class="button buy-button" disabled>
+        <svg lucideShoppingBag aria-hidden="true"></svg> Add to cart
+      </button>
+      <button
+        type="button"
+        class="button button--secondary wishlist-button"
+        disabled
+        aria-label="Add to wishlist"
+      >
+        <svg lucideHeart aria-hidden="true"></svg>
+      </button>
+      <p class="availability-note" id="order-availability">Cart and wishlist are coming soon.</p>
+    </div>
+  </div>
+</div>
+
+<nav class="section-nav" aria-label="Product sections">
+  <a
+    [routerLink]="['/products', item.id]"
+    fragment="product-description"
+    queryParamsHandling="preserve"
+    >Description</a
+  >
+  <a
+    [routerLink]="['/products', item.id]"
+    fragment="product-specifications"
+    queryParamsHandling="preserve"
+    >Specifications</a
+  >
+  <a [routerLink]="['/products', item.id]" fragment="product-reviews" queryParamsHandling="preserve"
+    >Reviews</a
+  >
+</nav>
+
+<div class="product-sections">
+  <section id="product-description" aria-labelledby="description-heading">
+    <h2 id="description-heading">Description</h2>
+    @if (item.description?.trim()) {
+      <p class="description">{{ item.description }}</p>
+    } @else {
+      <app-content-state kind="empty" title="No product description is available." />
+    }
+  </section>
+
+  <section id="product-specifications" aria-labelledby="specifications-heading">
+    <h2 id="specifications-heading">Technical specifications</h2>
+    @let state = specifications();
+    @switch (state.status) {
+      @case ('loading') {
+        <app-content-state kind="loading" title="Loading specifications…" />
+      }
+      @case ('error') {
+        <app-content-state
+          kind="error"
+          title="Specifications could not be loaded."
+          [description]="state.error.message"
+        >
+          <button type="button" class="button button--secondary" (click)="retrySpecifications()">
+            Try again
+          </button>
+        </app-content-state>
+      }
+      @case ('loaded') {
+        @if (state.value.length) {
+          <dl class="specifications">
+            @for (spec of state.value; track spec.id) {
+              <div>
+                <dt>{{ spec.name }}</dt>
+                <dd>{{ spec.value }}</dd>
+              </div>
+            }
+          </dl>
+        } @else {
+          <app-content-state kind="empty" title="No specifications are available yet." />
+        }
+      }
+    }
+  </section>
+
+  <section id="product-reviews" aria-labelledby="reviews-heading">
+    <h2 id="reviews-heading">Customer reviews</h2>
+    <app-product-reviews [productId]="item.id" (ratingChange)="aggregate.set($event)" />
+  </section>
+</div>

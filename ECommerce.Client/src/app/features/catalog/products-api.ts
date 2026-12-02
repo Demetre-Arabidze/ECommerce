@@ -4,7 +4,12 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { PagedResult } from '../../shared/models/paged-result';
 import { catalogParams } from './catalog-query';
-import { ProductDto, ProductQuery } from './product.models';
+import {
+  ProductDto,
+  ProductImageDto,
+  ProductQuery,
+  ProductSpecificationDto,
+} from './product.models';
 
 @Injectable({ providedIn: 'root' })
 export class ProductsApi {
@@ -21,6 +26,16 @@ export class ProductsApi {
       },
     });
     return this.http.get<PagedResult<ProductDto>>(this.endpoint, { params });
+  }
+
+  getImages(id: number): Observable<readonly ProductImageDto[]> {
+    return this.http.get<readonly ProductImageDto[]>(this.endpoint + '/' + id + '/images');
+  }
+
+  getSpecifications(id: number): Observable<readonly ProductSpecificationDto[]> {
+    return this.http.get<readonly ProductSpecificationDto[]>(
+      this.endpoint + '/' + id + '/specifications',
+    );
   }
 
   getById(id: number): Observable<ProductDto> {

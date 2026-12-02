@@ -1,6 +1,20 @@
 @let state = result();
+@let item = state.status === 'loaded' ? state.value : null;
 
-<nav class="back" aria-label="Product navigation"><a routerLink="/products">All products</a></nav>
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+  <ol>
+    <li><a routerLink="/">Home</a></li>
+    <li><a routerLink="/products">Products</a></li>
+    @if (item?.categoryName) {
+      <li>
+        <a routerLink="/products" [queryParams]="{ categoryId: item?.categoryId }">{{
+          item?.categoryName
+        }}</a>
+      </li>
+    }
+    <li aria-current="page">{{ item?.name ?? 'Product details' }}</li>
+  </ol>
+</nav>
 
 @switch (state.status) {
   @case ('loading') {
@@ -23,28 +37,10 @@
     }
   }
   @case ('loaded') {
-    @if (state.value; as product) {
-      <div class="product">
-        <app-product-image [src]="product.primaryImageUrl" [alt]="product.name" loading="eager" />
-        <div class="info">
-          <p class="category">
-            <a routerLink="/products" [queryParams]="{ categoryId: product.categoryId }">{{
-              product.categoryName
-            }}</a>
-            @if (product.brand) {
-              <span>{{ product.brand }}</span>
-            }
-          </p>
-          <app-page-heading [title]="product.name" />
-          <app-product-price [pricing]="product.pricing" />
-          <p class="availability" [class.available]="product.stock > 0">
-            {{ product.stock > 0 ? 'In stock' : 'Out of stock' }}
-          </p>
-          @if (product.description) {
-            <p class="description">{{ product.description }}</p>
-          }
-        </div>
-      </div>
+    @if (item) {
+      @for (product of [item]; track product.id) {
+        <app-product-detail-content [product]="product" />
+      }
     } @else {
       <app-page-heading title="Product unavailable" />
       <app-content-state kind="empty" title="This product could not be found." />

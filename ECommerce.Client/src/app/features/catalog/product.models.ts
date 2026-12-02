@@ -12,6 +12,14 @@ export interface ProductPricingDto {
   readonly hasDiscount: boolean;
 }
 
+export interface ProductImageDto {
+  readonly id: number;
+  readonly productId: number;
+  readonly imageUrl: string;
+  readonly isPrimary: boolean;
+  readonly displayOrder: number;
+}
+
 export interface ProductSpecificationDto {
   readonly id: number;
   readonly productId: number;

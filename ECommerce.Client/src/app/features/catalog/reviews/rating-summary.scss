@@ -1,0 +1,91 @@
+:host {
+  display: block;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.average {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.average strong {
+  font-size: 2rem;
+  font-weight: 750;
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+}
+
+.average svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  align-self: center;
+  fill: currentColor;
+  color: var(--color-warning);
+}
+
+.average span,
+.review-total,
+.count {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.review-total {
+  margin: var(--space-2) 0 var(--space-5);
+}
+
+ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) minmax(2rem, auto);
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-small);
+}
+
+li > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+li svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--color-warning);
+}
+
+.bar {
+  height: 0.5rem;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  background: var(--color-surface-muted);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--color-primary);
+}
+
+.count {
+  text-align: end;
+}
+
+.empty {
+  margin: 0;
+  font-weight: 650;
+}

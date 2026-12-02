@@ -1,0 +1,118 @@
+@let state = personal();
+@let action = mode();
+@let notice = feedback();
+
+<section class="personal-review" aria-label="Your review options">
+  @if (!state) {
+    <h3>Write a review</h3>
+    @if (auth.isAuthenticated()) {
+      <p>Review writing is available to customer accounts.</p>
+    } @else {
+      <p>Sign in to review a product you’ve received.</p>
+      <a
+        class="button button--secondary"
+        routerLink="/login"
+        [queryParams]="{ returnUrl: '/products/' + productId() + '#product-reviews' }"
+      >
+        Sign in
+      </a>
+    }
+  } @else {
+    @if (notice?.message; as message) {
+      <p class="notice" role="status">{{ message }}</p>
+    }
+    @if (notice?.error; as error) {
+      <p class="error" role="alert">{{ error.message }}</p>
+    }
+    @switch (state.status) {
+      @case ('loading') {
+        <p role="status">Checking your review…</p>
+      }
+      @case ('error') {
+        <app-content-state
+          kind="error"
+          title="Your review could not be loaded."
+          [description]="state.error.message"
+        >
+          <button type="button" class="button button--secondary" (click)="retry()">
+            Try again
+          </button>
+        </app-content-state>
+      }
+      @case ('loaded') {
+        @let review = state.value.mine;
+        @if (review) {
+          <h3>Your review</h3>
+          @if (review.isHidden) {
+            <p class="hidden-notice">
+              Your review is hidden from public reviews and ratings. You can still edit or delete
+              it.
+            </p>
+          }
+          @if (action !== 'edit') {
+            <app-review-stars [rating]="review.rating" />
+            @if (review.title) {
+              <h4>{{ review.title }}</h4>
+            }
+            <p class="own-comment">{{ review.comment }}</p>
+            <div class="actions">
+              @if (action !== 'delete') {
+                <button type="button" class="button button--secondary" (click)="open('edit')">
+                  Edit review
+                </button>
+              }
+              <button
+                type="button"
+                class="button button--secondary danger"
+                [disabled]="busy()"
+                [attr.aria-expanded]="action === 'delete'"
+                aria-controls="delete-review-confirmation"
+                (click)="action === 'delete' ? cancel() : open('delete')"
+              >
+                {{ action === 'delete' ? 'Cancel' : 'Delete review' }}
+              </button>
+            </div>
+            @if (action === 'delete') {
+              <div
+                class="confirmation"
+                id="delete-review-confirmation"
+                role="group"
+                aria-label="Confirm review deletion"
+              >
+                <p>Delete your review? This action is permanent.</p>
+                <button
+                  type="button"
+                  class="button button--secondary danger"
+                  [disabled]="busy()"
+                  (click)="deleteMine()"
+                >
+                  {{ busy() ? 'Deleting…' : 'Confirm deletion' }}
+                </button>
+              </div>
+            }
+          }
+        } @else if (state.value.eligibility.canReview) {
+          <h3>Write a review</h3>
+          @if (action !== 'edit') {
+            <button type="button" class="button button--secondary" (click)="open('edit')">
+              Write a review
+            </button>
+          }
+        } @else {
+          <h3>Write a review</h3>
+          <p>You can review this product after an order containing it is delivered.</p>
+        }
+
+        @if (action === 'edit') {
+          <app-review-editor
+            [review]="review"
+            [busy]="busy()"
+            [failure]="notice?.error ?? null"
+            (saved)="save($event)"
+            (cancelled)="cancel()"
+          />
+        }
+      }
+    }
+  }
+</section>

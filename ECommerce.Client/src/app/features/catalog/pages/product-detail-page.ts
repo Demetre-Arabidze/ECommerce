@@ -6,13 +6,13 @@ import { ContentState } from '../../../shared/ui/content-state/content-state';
 import { PageHeading } from '../../../shared/ui/page-heading/page-heading';
 import { positiveInt } from '../catalog-query';
 import { catalogResult } from '../catalog-result';
-import { ProductImage } from '../components/product-image';
-import { ProductPrice } from '../components/product-price';
+import { ProductDetailContent } from '../details/product-detail-content';
+import { ProductStatus } from '../product.models';
 import { ProductsApi } from '../products-api';
 
 @Component({
   selector: 'app-product-detail-page',
-  imports: [ContentState, PageHeading, ProductImage, ProductPrice, RouterLink],
+  imports: [ContentState, PageHeading, ProductDetailContent, RouterLink],
   templateUrl: './product-detail-page.html',
   styleUrl: './product-detail-page.scss',
 })
@@ -27,7 +27,17 @@ export class ProductDetailPage {
         distinctUntilChanged(),
       ),
       this.refreshRequests.pipe(startWith(undefined)),
-    ]).pipe(switchMap(([id]) => catalogResult(id === undefined ? of(null) : this.api.getById(id)))),
+    ]).pipe(
+      switchMap(([id]) =>
+        catalogResult(
+          id === undefined
+            ? of(null)
+            : this.api
+                .getById(id)
+                .pipe(map((product) => (product.status === ProductStatus.Active ? product : null))),
+        ),
+      ),
+    ),
     { requireSync: true },
   );
 

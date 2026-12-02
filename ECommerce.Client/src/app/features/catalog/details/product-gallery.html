@@ -1,0 +1,62 @@
+@let state = gallery();
+@let photos = images();
+@let index = selectedIndex();
+
+<section
+  class="gallery"
+  aria-label="Product images"
+  (keydown.arrowleft)="move(-1, $event)"
+  (keydown.arrowright)="move(1, $event)"
+>
+  <div class="image-stage">
+    <app-product-image [src]="mainImageUrl()" [alt]="productName()" loading="eager" />
+    @if (photos.length > 1) {
+      <button
+        type="button"
+        class="icon-button gallery-button previous"
+        aria-label="Previous product image"
+        (click)="move(-1)"
+      >
+        <svg lucideChevronLeft aria-hidden="true"></svg>
+      </button>
+      <button
+        type="button"
+        class="icon-button gallery-button next"
+        aria-label="Next product image"
+        (click)="move(1)"
+      >
+        <svg lucideChevronRight aria-hidden="true"></svg>
+      </button>
+    }
+  </div>
+  @if (photos.length > 1) {
+    <p class="image-count" role="status">Image {{ index + 1 }} of {{ photos.length }}</p>
+    <ul class="thumbnails" aria-label="Choose a product image">
+      @for (image of photos; track image.id; let position = $index) {
+        <li>
+          <button
+            type="button"
+            [attr.aria-label]="
+              'Show image ' + (position + 1) + (image.isPrimary ? ', primary image' : '')
+            "
+            [attr.aria-pressed]="position === index"
+            (click)="select(image)"
+          >
+            <app-product-image [src]="image.imageUrl" [showFallbackText]="false" />
+          </button>
+        </li>
+      }
+    </ul>
+  }
+  @switch (state.status) {
+    @case ('loading') {
+      <p class="gallery-status" role="status">Loading product images…</p>
+    }
+    @case ('error') {
+      <div class="gallery-error">
+        <p role="alert">Product gallery could not be loaded.</p>
+        <button type="button" class="button button--secondary" (click)="retry()">Try again</button>
+      </div>
+    }
+  }
+</section>

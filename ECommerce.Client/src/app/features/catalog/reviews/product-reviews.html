@@ -1,0 +1,100 @@
+<div class="review-layout">
+  <div class="summary">
+    @let aggregate = summary();
+    @switch (aggregate.status) {
+      @case ('loading') {
+        <app-content-state kind="loading" title="Loading ratings…" />
+      }
+      @case ('error') {
+        <app-content-state
+          kind="error"
+          title="Ratings could not be loaded."
+          [description]="aggregate.error.message"
+        >
+          <button type="button" class="button button--secondary" (click)="retrySummary()">
+            Try again
+          </button>
+        </app-content-state>
+      }
+      @case ('loaded') {
+        <app-rating-summary [summary]="aggregate.value" />
+      }
+    }
+  </div>
+
+  <div class="review-column">
+    <app-customer-review-panel [productId]="productId()" (reviewChanged)="refreshAfterMutation()" />
+    @let state = reviews();
+    @switch (state.status) {
+      @case ('loading') {
+        <app-content-state kind="loading" title="Loading reviews…" />
+      }
+      @case ('error') {
+        <app-content-state
+          kind="error"
+          title="Reviews could not be loaded."
+          [description]="state.error.message"
+        >
+          <button type="button" class="button button--secondary" (click)="retryList()">
+            Try again
+          </button>
+        </app-content-state>
+      }
+      @case ('loaded') {
+        @let page = state.value;
+        @if (page.items.length) {
+          <ul class="review-list" aria-label="Published reviews">
+            @for (review of page.items; track review.id) {
+              <li class="review">
+                <div class="review-meta">
+                  <app-review-stars [rating]="review.rating" />
+                  @if (review.isVerifiedPurchase) {
+                    <span class="verified"
+                      ><svg lucideBadgeCheck aria-hidden="true"></svg> Verified purchase</span
+                    >
+                  }
+                  <time [attr.datetime]="review.createdAt">{{
+                    review.createdAt | date: 'mediumDate'
+                  }}</time>
+                </div>
+                @if (review.title) {
+                  <h3>{{ review.title }}</h3>
+                }
+                <p>{{ review.comment }}</p>
+              </li>
+            }
+          </ul>
+          @if (page.totalPages > 1) {
+            <nav class="review-pagination" aria-label="Review pages">
+              <button
+                type="button"
+                class="button button--secondary"
+                [disabled]="!page.hasPreviousPage"
+                (click)="goToPage(page.pageNumber - 1)"
+              >
+                Previous
+              </button>
+              <span>Page {{ page.pageNumber }} of {{ page.totalPages }}</span>
+              <button
+                type="button"
+                class="button button--secondary"
+                [disabled]="!page.hasNextPage"
+                (click)="goToPage(page.pageNumber + 1)"
+              >
+                Next
+              </button>
+            </nav>
+          }
+        } @else if (page.totalCount > 0) {
+          <app-content-state kind="empty" title="This review page is unavailable.">
+            <button type="button" class="button button--secondary" (click)="goToPage(1)">
+              First page
+            </button>
+          </app-content-state>
+        } @else {
+          <app-content-state kind="empty" title="There are no published reviews yet." />
+        }
+      }
+    }
+  </div>
+</div>

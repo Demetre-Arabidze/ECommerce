@@ -1,0 +1,78 @@
+@let ratingError = validationMessage('rating');
+@let titleError = validationMessage('title');
+@let commentError = validationMessage('comment');
+
+<form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="busy()" novalidate>
+  <fieldset class="fields" [disabled]="busy()">
+    <legend class="visually-hidden">{{ review() ? 'Edit your review' : 'Write a review' }}</legend>
+    <fieldset class="rating" [attr.aria-describedby]="ratingError ? 'edit-rating-error' : null">
+      <legend>Rating</legend>
+      <div class="rating-options">
+        @for (rating of ratings; track rating) {
+          <label>
+            <input
+              type="radio"
+              name="rating"
+              formControlName="rating"
+              [value]="rating"
+              class="visually-hidden"
+              [attr.aria-invalid]="!!ratingError"
+            />
+            <span [class.filled]="rating <= (form.controls.rating.value ?? 0)">
+              <svg lucideStar aria-hidden="true"></svg>{{ rating }}
+              <span class="visually-hidden">{{ rating === 1 ? ' star' : ' stars' }}</span>
+            </span>
+          </label>
+        }
+      </div>
+      @if (ratingError) {
+        <p class="error" id="edit-rating-error">{{ ratingError }}</p>
+      }
+    </fieldset>
+    <div class="field">
+      <label for="edit-review-title">Title (optional)</label>
+      <input
+        id="edit-review-title"
+        type="text"
+        formControlName="title"
+        maxlength="150"
+        [attr.aria-invalid]="!!titleError"
+        [attr.aria-describedby]="titleError ? 'edit-title-error' : null"
+      />
+      @if (titleError) {
+        <p class="error" id="edit-title-error">{{ titleError }}</p>
+      }
+    </div>
+    <div class="field">
+      <label for="edit-review-comment">Comment</label>
+      <textarea
+        id="edit-review-comment"
+        formControlName="comment"
+        rows="5"
+        maxlength="2000"
+        [attr.aria-invalid]="!!commentError"
+        [attr.aria-describedby]="
+          commentError ? 'edit-comment-hint edit-comment-error' : 'edit-comment-hint'
+        "
+        required
+      ></textarea>
+      <p class="hint" id="edit-comment-hint">Up to 2,000 characters.</p>
+      @if (commentError) {
+        <p class="error" id="edit-comment-error">{{ commentError }}</p>
+      }
+    </div>
+  </fieldset>
+  <div class="actions">
+    <button type="submit" class="button" [disabled]="busy()">
+      {{ busy() ? 'Saving…' : review() ? 'Save changes' : 'Publish review' }}
+    </button>
+    <button
+      type="button"
+      class="button button--secondary"
+      [disabled]="busy()"
+      (click)="cancelled.emit()"
+    >
+      Cancel
+    </button>
+  </div>
+</form>

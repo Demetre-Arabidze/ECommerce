@@ -188,9 +188,23 @@ describe('Catalog routes and API requests', () => {
     expect(shell.querySelector('.results')?.textContent).toContain('No products match');
   });
 
-  it('uses the product detail endpoint without separate image requests', async () => {
+  it('uses the detail route with one gallery request', async () => {
     const harness = await open('/products/17');
     http.expectOne(api + '/17').flush(productFixture());
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    http.expectOne(api + '/17/images').flush([]);
+    http.expectOne(api + '/17/specifications').flush([]);
+    http.expectOne((candidate) => candidate.url === api + '/17/reviews').flush(productPage());
+    http.expectOne(api + '/17/reviews/summary').flush({
+      averageRating: 0,
+      totalReviews: 0,
+      fiveStarCount: 0,
+      fourStarCount: 0,
+      threeStarCount: 0,
+      twoStarCount: 0,
+      oneStarCount: 0,
+    });
     harness.detectChanges();
     const shell = harness.routeNativeElement!;
 

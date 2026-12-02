@@ -1,65 +1,22 @@
-@use '../../../../styles/tokens';
-
 :host {
   display: grid;
+  min-width: 0;
   gap: var(--space-5);
 }
 
-.back {
-  font-size: var(--font-size-small);
-}
-
-.product {
-  display: grid;
-  gap: var(--space-6);
-}
-
-app-product-image {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
-}
-
-.info {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-  gap: var(--space-4);
-  overflow-wrap: anywhere;
-  --product-price-size: 1.75rem;
-}
-
-.category {
+.breadcrumbs ol {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.category,
-.availability,
-.description {
+  gap: var(--space-1) var(--space-2);
   margin: 0;
+  padding: 0;
   color: var(--color-muted);
-}
-
-.category,
-.availability {
   font-size: var(--font-size-small);
-  font-weight: 600;
+  list-style: none;
+  overflow-wrap: anywhere;
 }
 
-.availability.available {
-  color: var(--color-success);
-}
-
-.description {
-  max-width: 64ch;
-  white-space: pre-wrap;
-}
-
-@media (min-width: tokens.$breakpoint-tablet) {
-  .product {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space-10);
-  }
+.breadcrumbs li + li::before {
+  margin-inline-end: var(--space-2);
+  content: '/';
 }
