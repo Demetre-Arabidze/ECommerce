@@ -1,0 +1,80 @@
+@if (showActions()) {
+  @let mode = variant();
+  @let cartMessage = cartFeedback();
+  @let wishlistMessage = wishlistFeedback();
+  @let available = remaining();
+  @let cartError = cart.state().loadError;
+  @let wishlistError = wishlist.state().loadError;
+  <div class="actions" [class.detail]="mode === 'detail'" [class.saved-item]="mode === 'wishlist'">
+    @if (mode === 'detail') {
+      <label class="quantity">
+        Quantity
+        <input
+          type="number"
+          min="1"
+          step="1"
+          [attr.max]="available"
+          [value]="quantity()"
+          [disabled]="!active() || !inStock() || available === 0 || cart.busy()"
+          [attr.aria-invalid]="inStock() && available !== 0 && !quantityValid() ? 'true' : null"
+          [attr.aria-describedby]="inStock() && !quantityValid() ? 'product-quantity-help' : null"
+          #amount
+          (input)="quantity.set(amount.value === '' ? null : amount.valueAsNumber)"
+        />
+      </label>
+    }
+    <button
+      type="button"
+      class="button buy-button"
+      [class.button--secondary]="mode === 'card'"
+      [attr.aria-label]="'Add to cart: ' + productName()"
+      [disabled]="!active() || !inStock() || !quantityValid() || cart.busy() || !!cartError"
+      (click)="addToCart()"
+    >
+      <svg lucideShoppingBag aria-hidden="true"></svg>
+      {{ cartMessage?.status === 'pending' ? 'Updating…' : 'Add to cart' }}
+    </button>
+    <button
+      type="button"
+      class="button button--secondary wishlist-button"
+      [attr.aria-label]="
+        mode === 'wishlist'
+          ? 'Remove from wishlist: ' + productName()
+          : 'Save to wishlist: ' + productName()
+      "
+      [attr.aria-pressed]="
+        mode === 'wishlist' || (isCustomer() && !wishlist.wishlist()) ? null : saved()
+      "
+      [disabled]="(!active() && !saved()) || wishlist.busy() || !!wishlistError"
+      (click)="toggleWishlist()"
+    >
+      <svg lucideHeart [style.fill]="saved() ? 'currentColor' : null" aria-hidden="true"></svg>
+      @if (mode === 'wishlist') {
+        {{ wishlistMessage?.status === 'pending' ? 'Removing…' : 'Remove' }}
+      }
+    </button>
+    @if (active() && inStock() && available === 0) {
+      <p class="hint" [attr.id]="mode === 'detail' ? 'product-quantity-help' : null">
+        All available stock is already in your cart.
+      </p>
+    } @else if (mode === 'detail' && inStock() && !quantityValid()) {
+      <p class="hint" id="product-quantity-help">Enter a whole number from 1 to {{ available }}.</p>
+    }
+    @if (cartError) {
+      <a class="hint" routerLink="/cart">Cart unavailable. Open cart to retry.</a>
+    }
+    @if (wishlistError && mode !== 'wishlist') {
+      <a class="hint" routerLink="/wishlist">Wishlist unavailable. Open wishlist to retry.</a>
+    }
+    @if (cartMessage && cartMessage.status !== 'pending') {
+      <p class="feedback" [attr.role]="cartMessage.status === 'error' ? 'alert' : 'status'">
+        {{ cartMessage.message }}
+      </p>
+    }
+    @if (mode !== 'wishlist' && wishlistMessage && wishlistMessage.status !== 'pending') {
+      <p class="feedback" [attr.role]="wishlistMessage.status === 'error' ? 'alert' : 'status'">
+        {{ wishlistMessage.message }}
+      </p>
+    }
+  </div>
+}

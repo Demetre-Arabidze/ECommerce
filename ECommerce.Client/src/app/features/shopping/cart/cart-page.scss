@@ -1,0 +1,85 @@
+@use '../../../../styles/tokens';
+@use '../shopping-page';
+
+@include shopping-page.frame;
+
+.cart-layout,
+.items,
+.items ul,
+.summary {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.list-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.list-heading span {
+  color: var(--color-muted);
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  letter-spacing: -0.025em;
+}
+
+.summary {
+  align-self: start;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.summary dl {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.summary dl div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.summary dd,
+.summary p {
+  margin: 0;
+}
+
+.summary dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.summary p {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.summary .checkout-blocked {
+  color: var(--color-error);
+}
+
+.total {
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+
+@media (min-width: tokens.$breakpoint-tablet) {
+  .cart-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 0.52fr);
+    gap: var(--space-6);
+  }
+}

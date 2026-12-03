@@ -1,0 +1,86 @@
+@let state = store.state();
+@let cart = state.data;
+@let mutation = state.mutation;
+<div class="shopping-page">
+  <div class="page-top">
+    <app-page-heading title="Shopping cart" />
+    <a routerLink="/products">Continue shopping</a>
+  </div>
+
+  @if (mutation) {
+    <p class="notice" [attr.role]="mutation.status === 'error' ? 'alert' : 'status'">
+      {{ mutation.status === 'pending' ? 'Updating your cart…' : mutation.message }}
+    </p>
+  }
+
+  @if (state.loading) {
+    <app-content-state kind="loading" title="Loading your cart…" />
+  } @else if (state.loadError; as error) {
+    <app-content-state
+      kind="error"
+      title="Your cart could not be loaded."
+      [description]="error.message"
+    >
+      <button type="button" class="button button--secondary" (click)="store.refresh()">
+        Try again
+      </button>
+    </app-content-state>
+  } @else if (cart) {
+    @if (cart.items.length === 0) {
+      <app-content-state
+        kind="empty"
+        title="Your cart is empty."
+        description="Add a product to see it here."
+      >
+        <a class="button" routerLink="/products">Browse products</a>
+      </app-content-state>
+    } @else {
+      <div class="cart-layout">
+        <section class="items" aria-labelledby="cart-items-heading" [attr.aria-busy]="store.busy()">
+          <div class="list-heading">
+            <h2 id="cart-items-heading">Items in your cart</h2>
+            <span>{{ cart.totalItems }} {{ cart.totalItems === 1 ? 'item' : 'items' }}</span>
+          </div>
+          <ul>
+            @for (item of cart.items; track item.id) {
+              <li><app-cart-line [item]="item" /></li>
+            }
+          </ul>
+          <app-clear-shopping-list
+            listName="cart"
+            [busy]="store.busy()"
+            (confirmed)="store.clear()"
+          />
+        </section>
+
+        <aside class="summary" aria-labelledby="order-summary-heading">
+          <h2 id="order-summary-heading">Order summary</h2>
+          <dl>
+            <div>
+              <dt>Subtotal</dt>
+              <dd>{{ cart.subtotal | gelPrice }}</dd>
+            </div>
+            <div>
+              <dt>Discount</dt>
+              <dd>{{ cart.discountAmount | gelPrice }}</dd>
+            </div>
+            <div class="total">
+              <dt>Total</dt>
+              <dd>{{ cart.totalPrice | gelPrice }}</dd>
+            </div>
+          </dl>
+          @if (!cart.canCheckout) {
+            <p class="checkout-blocked">
+              Update the quantities or remove unavailable items to make this cart eligible for
+              checkout.
+            </p>
+          }
+          <button type="button" class="button" disabled aria-describedby="checkout-availability">
+            <svg lucideLockKeyhole aria-hidden="true"></svg> Proceed to checkout
+          </button>
+          <p id="checkout-availability">Checkout is coming soon.</p>
+        </aside>
+      </div>
+    }
+  }
+</div>

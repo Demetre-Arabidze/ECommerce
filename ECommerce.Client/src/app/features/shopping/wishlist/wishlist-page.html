@@ -1,0 +1,90 @@
+@let state = store.state();
+@let wishlist = state.data;
+@let mutation = state.mutation;
+<div class="shopping-page">
+  <div class="page-top">
+    <app-page-heading title="Wishlist" />
+    <a routerLink="/products">Continue shopping</a>
+  </div>
+
+  @if (mutation) {
+    <p class="notice" [attr.role]="mutation.status === 'error' ? 'alert' : 'status'">
+      {{ mutation.status === 'pending' ? 'Updating your wishlist…' : mutation.message }}
+    </p>
+  }
+
+  @if (state.loading) {
+    <app-content-state kind="loading" title="Loading your wishlist…" />
+  } @else if (state.loadError; as error) {
+    <app-content-state
+      kind="error"
+      title="Your wishlist could not be loaded."
+      [description]="error.message"
+    >
+      <button type="button" class="button button--secondary" (click)="store.refresh()">
+        Try again
+      </button>
+    </app-content-state>
+  } @else if (wishlist) {
+    @if (wishlist.items.length === 0) {
+      <app-content-state
+        kind="empty"
+        title="Your wishlist is empty."
+        description="Use the heart button on a product to save it here."
+      >
+        <a class="button" routerLink="/products">Browse products</a>
+      </app-content-state>
+    } @else {
+      <div class="list-heading">
+        <p id="saved-products-heading">
+          {{ wishlist.totalItems }} saved {{ wishlist.totalItems === 1 ? 'product' : 'products' }}
+        </p>
+        <app-clear-shopping-list
+          listName="wishlist"
+          [busy]="store.busy()"
+          (confirmed)="store.clear()"
+        />
+      </div>
+      <ul
+        class="saved-products"
+        aria-labelledby="saved-products-heading"
+        [attr.aria-busy]="store.busy()"
+      >
+        @for (item of wishlist.items; track item.id) {
+          <li>
+            <article class="saved-product">
+              <app-product-image [src]="item.imageUrl" />
+              <div class="product-info">
+                @if (item.brand) {
+                  <p class="brand">{{ item.brand }}</p>
+                }
+                <h2>
+                  @if (item.isActive) {
+                    <a [routerLink]="['/products', item.productId]">{{ item.productName }}</a>
+                  } @else {
+                    {{ item.productName }}
+                  }
+                </h2>
+                <app-product-price [pricing]="item.pricing" />
+                <p class="availability" [class.in-stock]="item.isActive && item.isInStock">
+                  @if (!item.isActive) {
+                    Product unavailable
+                  } @else {
+                    {{ item.isInStock ? 'In stock' : 'Out of stock' }}
+                  }
+                </p>
+                <app-product-shopping-actions
+                  variant="wishlist"
+                  [productId]="item.productId"
+                  [productName]="item.productName"
+                  [active]="item.isActive"
+                  [inStock]="item.isInStock"
+                />
+              </div>
+            </article>
+          </li>
+        }
+      </ul>
+    }
+  }
+</div>

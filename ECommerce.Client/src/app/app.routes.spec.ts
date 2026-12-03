@@ -10,6 +10,7 @@ import { authFixture } from './core/auth/auth.fixtures';
 import { SESSION_KEY } from './core/auth/auth-session';
 import { jwtInterceptor } from './core/auth/jwt.interceptor';
 import { productPage } from './features/catalog/product.fixtures';
+import { flushShopping } from './features/shopping/shopping.fixtures';
 
 const categoriesUrl = environment.apiBaseUrl + '/categories';
 const productsUrl = environment.apiBaseUrl + '/products';
@@ -147,6 +148,7 @@ describe('Nexora routes', () => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(authFixture(['Customer'])));
     const harness = await RouterTestingHarness.create('/staff/orders');
     http.expectOne(categoriesUrl).flush([]);
+    flushShopping(http);
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Access denied');
   });
 
@@ -166,6 +168,7 @@ describe('Nexora routes', () => {
     expect(TestBed.inject(Router).url).toBe('/staff/dashboard');
     await harness.navigateByUrl('/orders');
     http.expectOne(categoriesUrl).flush([]);
+    flushShopping(http);
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Your orders');
   });
 

@@ -10,6 +10,7 @@ import { SESSION_KEY } from '../../../core/auth/auth-session';
 import { AuthService } from '../../../core/auth/auth.service';
 import { jwtInterceptor } from '../../../core/auth/jwt.interceptor';
 import { PagedResult } from '../../../shared/models/paged-result';
+import { flushShopping } from '../../shopping/shopping.fixtures';
 import { productFixture } from '../product.fixtures';
 import { ProductDto, ProductStatus } from '../product.models';
 import {
@@ -100,6 +101,7 @@ describe('Product details and review integration', () => {
     const harness = await RouterTestingHarness.create(path);
     http.expectOne(api + '/categories').flush([]);
     await settle(harness);
+    if (roles?.includes('Customer')) flushShopping(http);
     return harness;
   }
 
@@ -527,6 +529,7 @@ describe('Product details and review integration', () => {
       .expectOne(api + '/auth/login')
       .flush({ ...authFixture(['Customer']), userId: 5, email: 'second@example.test' });
     await settle(harness);
+    flushShopping(http);
     flushPersonal(false);
     await settle(harness);
 

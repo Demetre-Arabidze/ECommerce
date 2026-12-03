@@ -22,7 +22,6 @@
 
 .brand,
 .availability,
-.availability-note,
 .description {
   margin: 0;
 }
@@ -82,42 +81,6 @@
 
 .availability.available {
   color: var(--color-success);
-}
-
-.order-actions {
-  display: grid;
-  grid-template-columns: minmax(4rem, max-content) minmax(0, 1fr) auto;
-  align-items: end;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
-  background: var(--color-surface);
-}
-
-.quantity {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.quantity label,
-.availability-note {
-  color: var(--color-muted);
-  font-size: var(--font-size-small);
-}
-
-.buy-button,
-.wishlist-button {
-  min-height: var(--control-height);
-  padding-inline: var(--space-2);
-}
-
-.wishlist-button {
-  min-width: var(--control-height);
-}
-
-.availability-note {
-  grid-column: 1 / -1;
 }
 
 .section-nav {
@@ -190,10 +153,6 @@ h2 {
 
   .product-info {
     padding-inline-end: var(--space-3);
-  }
-
-  .order-actions {
-    padding: var(--space-4);
   }
 
   .specifications div {

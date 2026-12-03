@@ -12,7 +12,7 @@ npm ci
 npm start
 ```
 
-Open [the storefront](http://localhost:4200), [the staff layout](http://localhost:4200/staff), or [the development API check](http://localhost:4200/dev/api-check). Product search opens the catalog. Cart and wishlist routes show availability placeholders. The staff routes require Admin or StoreManager. The current staff pages are placeholders and make no administrative API requests.
+Open [the storefront](http://localhost:4200), [the staff layout](http://localhost:4200/staff), or [the development API check](http://localhost:4200/dev/api-check). Product search opens the catalog. Cart and wishlist require the Customer role. The staff routes require Admin or StoreManager. The current staff pages are placeholders and make no administrative API requests.
 
 From the repository root in a second terminal, start the backend with `dotnet run --project ECommerce_API --launch-profile https`. If the browser does not trust the local development certificate, run `dotnet dev-certs https --trust` and verify that [the categories endpoint](https://localhost:7069/api/categories) opens directly. The storefront and diagnostic page use this endpoint. Start Angular on `localhost:4200` to match the backend's development CORS policy.
 
@@ -45,7 +45,15 @@ Open a product from the live catalog. Test the gallery, specifications, rating b
 
 To test review management, use an authorized Customer account and an existing delivered order that contains the selected product. Write a review only when the backend reports eligibility and the test database is approved for review writes. Confirm that the review and rating summary refresh, then test editing and confirmed deletion with an approved test review. An existing review remains manageable when hidden, and the public list and ratings use the backend?s published results.
 
-Cart, wishlist, and quantity controls are placeholders on the product page.
+## Shopping cart and wishlist
+
+Use an authorized Customer account and a test database approved for cart and wishlist writes.
+
+1. As a guest, filter the catalog or open a product. Select Add to cart or the wishlist heart. Sign in and verify the original page opens with the same filters or product. Select the action again to make the change.
+2. Add an in-stock product from the catalog and another quantity from its details. Verify the header badge matches the sum of quantities. Open [the cart](http://localhost:4200/cart), change a quantity, and compare the GEL prices, discount, and order summary with the API. Remove one line, then test cancelling and confirming Clear cart.
+3. Save an active product, including one that is out of stock. Verify the heart and count across the catalog, details, and [wishlist](http://localhost:4200/wishlist). Add an available saved product to the cart and confirm it remains saved. Remove a saved product and test Clear wishlist.
+4. If your approved test data includes unavailable products or low stock, verify that those cart lines stay visible, the cart explains why checkout is blocked, and inactive wishlist entries can still be removed. Checkout is disabled in Phase 6.
+5. Sign out and sign in with a different authorized account. The header and shopping pages should show only the current Customer's data. Staff-only accounts have no access to these pages.
 
 ## Build and test
 

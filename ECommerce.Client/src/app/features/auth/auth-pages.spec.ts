@@ -10,6 +10,7 @@ import { SESSION_KEY } from '../../core/auth/auth-session';
 import { AuthService } from '../../core/auth/auth.service';
 import { jwtInterceptor } from '../../core/auth/jwt.interceptor';
 import { productPage } from '../catalog/product.fixtures';
+import { flushShopping } from '../shopping/shopping.fixtures';
 
 const api = environment.apiBaseUrl;
 
@@ -99,6 +100,7 @@ describe('Nexora authentication pages', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(TestBed.inject(Router).url).toBe('/cart');
+    flushShopping(http);
     expect(TestBed.inject(AuthService).isAuthenticated()).toBe(true);
   });
 
@@ -170,6 +172,7 @@ describe('Nexora authentication pages', () => {
     harness.detectChanges();
 
     expect(TestBed.inject(Router).url).toBe('/');
+    flushShopping(http);
     http
       .expectOne(
         (request) => request.url === api + '/products' && request.params.get('pageSize') === '8',

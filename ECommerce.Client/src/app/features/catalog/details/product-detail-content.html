@@ -47,26 +47,14 @@
       {{ item.stock > 0 ? 'In stock' : 'Out of stock' }}
     </p>
 
-    <div class="order-actions" aria-describedby="order-availability">
-      <div class="quantity">
-        <label for="product-quantity">Quantity</label>
-        <select id="product-quantity" disabled aria-describedby="order-availability">
-          <option value="1">1</option>
-        </select>
-      </div>
-      <button type="button" class="button buy-button" disabled>
-        <svg lucideShoppingBag aria-hidden="true"></svg> Add to cart
-      </button>
-      <button
-        type="button"
-        class="button button--secondary wishlist-button"
-        disabled
-        aria-label="Add to wishlist"
-      >
-        <svg lucideHeart aria-hidden="true"></svg>
-      </button>
-      <p class="availability-note" id="order-availability">Cart and wishlist are coming soon.</p>
-    </div>
+    <app-product-shopping-actions
+      variant="detail"
+      [productId]="item.id"
+      [productName]="item.name"
+      [active]="item.status === activeStatus"
+      [inStock]="item.stock > 0"
+      [stock]="item.stock"
+    />
   </div>
 </div>
 

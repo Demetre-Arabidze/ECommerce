@@ -1,0 +1,36 @@
+@mixin frame {
+  .shopping-page {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .page-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .page-top a {
+    font-weight: 650;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .notice {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-inline-start: 3px solid currentColor;
+    background: var(--color-surface);
+    overflow-wrap: anywhere;
+  }
+
+  .notice[role='alert'] {
+    color: var(--color-error);
+  }
+}

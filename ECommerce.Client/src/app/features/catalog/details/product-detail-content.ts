@@ -2,13 +2,14 @@ import { DecimalPipe, ViewportScroller } from '@angular/common';
 import { Component, afterNextRender, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { LucideHeart, LucideShoppingBag, LucideStar } from '@lucide/angular';
+import { LucideStar } from '@lucide/angular';
 import { Subject, combineLatest, distinctUntilChanged, map, startWith, switchMap } from 'rxjs';
 import { ContentState } from '../../../shared/ui/content-state/content-state';
 import { PageHeading } from '../../../shared/ui/page-heading/page-heading';
+import { ProductShoppingActions } from '../../shopping/product-shopping-actions';
 import { catalogResult } from '../catalog-result';
 import { GelPrice, ProductPrice } from '../components/product-price';
-import { ProductDto } from '../product.models';
+import { ProductDto, ProductStatus } from '../product.models';
 import { ProductsApi } from '../products-api';
 import { ProductReviews } from '../reviews/product-reviews';
 import { ProductRatingSummaryDto } from '../reviews/review.models';
@@ -20,13 +21,12 @@ import { ProductGallery } from './product-gallery';
     ContentState,
     DecimalPipe,
     GelPrice,
-    LucideHeart,
-    LucideShoppingBag,
     LucideStar,
     PageHeading,
     ProductGallery,
     ProductPrice,
     ProductReviews,
+    ProductShoppingActions,
     RouterLink,
   ],
   templateUrl: './product-detail-content.html',
@@ -34,6 +34,7 @@ import { ProductGallery } from './product-gallery';
 })
 export class ProductDetailContent {
   readonly product = input.required<ProductDto>();
+  protected readonly activeStatus = ProductStatus.Active;
 
   private readonly api = inject(ProductsApi);
   private readonly specificationsRetry = new Subject<void>();

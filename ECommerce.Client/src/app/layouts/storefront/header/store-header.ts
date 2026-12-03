@@ -14,6 +14,8 @@ import {
 } from '@lucide/angular';
 import { AuthService } from '../../../core/auth/auth.service';
 import { StorefrontCategories } from '../../../features/categories/storefront-categories';
+import { CartStore } from '../../../features/shopping/cart/cart-store';
+import { WishlistStore } from '../../../features/shopping/wishlist/wishlist-store';
 import { ThemeToggle } from '../../../shared/ui/theme-toggle/theme-toggle';
 import { Wordmark } from '../../../shared/ui/wordmark/wordmark';
 
@@ -44,6 +46,8 @@ export class StoreHeader {
   private readonly menuButton = viewChild.required<ElementRef<HTMLButtonElement>>('menuButton');
   protected readonly auth = inject(AuthService);
   protected readonly categories = inject(StorefrontCategories).state;
+  protected readonly cartCount = inject(CartStore).totalQuantity;
+  protected readonly wishlistCount = inject(WishlistStore).count;
   protected readonly menuOpen = signal(false);
 
   protected readonly search = signal('');

@@ -6,17 +6,10 @@ import {
   guestGuard,
   staffGuard,
 } from './core/auth/auth.guards';
-import { customerPaths } from './core/auth/auth-navigation';
 import { StorefrontLayout } from './layouts/storefront/storefront-layout';
 
 const availabilityPage = () =>
   import('./features/availability/availability-page').then((page) => page.AvailabilityPage);
-
-const customerPages = {
-  wishlist: { heading: 'Wishlist', message: 'Saving products to a wishlist is coming soon.' },
-  cart: { heading: 'Cart', message: 'Adding products to your cart is coming soon.' },
-  orders: { heading: 'Your orders', message: 'Order history is coming soon.' },
-};
 
 export const routes: Routes = [
   {
@@ -92,13 +85,31 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/auth/access-denied-page').then((page) => page.AccessDeniedPage),
       },
-      ...customerPaths.map((path) => ({
-        path,
-        title: customerPages[path].heading + ' | Nexora',
-        data: { ...customerPages[path], storefront: true },
+      {
+        path: 'cart',
+        title: 'Shopping cart | Nexora',
+        canActivate: [customerGuard],
+        loadComponent: () =>
+          import('./features/shopping/cart/cart-page').then((page) => page.CartPage),
+      },
+      {
+        path: 'wishlist',
+        title: 'Wishlist | Nexora',
+        canActivate: [customerGuard],
+        loadComponent: () =>
+          import('./features/shopping/wishlist/wishlist-page').then((page) => page.WishlistPage),
+      },
+      {
+        path: 'orders',
+        title: 'Your orders | Nexora',
+        data: {
+          heading: 'Your orders',
+          message: 'Order history is coming soon.',
+          storefront: true,
+        },
         canActivate: [customerGuard],
         loadComponent: availabilityPage,
-      })),
+      },
       {
         path: '**',
         title: 'Page not found | Nexora',

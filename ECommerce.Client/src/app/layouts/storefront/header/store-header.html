@@ -1,6 +1,8 @@
 @let state = categories();
 @let user = auth.user();
 @let showShoppingLinks = !user || auth.hasCustomerAccess();
+@let cartQuantity = cartCount();
+@let savedCount = wishlistCount();
 
 <header class="site-header">
   <div class="container header-row">
@@ -61,13 +63,29 @@
         <a class="icon-button desktop-action" routerLink="/register">Register</a>
       }
       @if (showShoppingLinks) {
-        <a class="icon-button desktop-action" routerLink="/wishlist" aria-label="Wishlist">
+        <a
+          class="icon-button desktop-action"
+          routerLink="/wishlist"
+          [attr.aria-label]="
+            savedCount === null ? 'Wishlist' : 'Wishlist, ' + savedCount + ' saved'
+          "
+        >
           <svg lucideHeart aria-hidden="true"></svg>
           <span class="action-label">Wishlist</span>
+          @if (savedCount) {
+            <span class="shopping-count" aria-hidden="true">{{ savedCount }}</span>
+          }
         </a>
-        <a class="icon-button desktop-action" routerLink="/cart" aria-label="Cart">
+        <a
+          class="icon-button desktop-action"
+          routerLink="/cart"
+          [attr.aria-label]="cartQuantity === null ? 'Cart' : 'Cart, ' + cartQuantity + ' items'"
+        >
           <svg lucideShoppingBag aria-hidden="true"></svg>
           <span class="action-label">Cart</span>
+          @if (cartQuantity) {
+            <span class="shopping-count" aria-hidden="true">{{ cartQuantity }}</span>
+          }
         </a>
       }
       <app-theme-toggle />
@@ -155,8 +173,18 @@
           <a routerLink="/register" (click)="menuOpen.set(false)">Register</a>
         }
         @if (showShoppingLinks) {
-          <a routerLink="/wishlist" (click)="menuOpen.set(false)">Wishlist</a>
-          <a routerLink="/cart" (click)="menuOpen.set(false)">Cart</a>
+          <a routerLink="/wishlist" (click)="menuOpen.set(false)">
+            Wishlist
+            @if (savedCount) {
+              <span class="shopping-count">{{ savedCount }}</span>
+            }
+          </a>
+          <a routerLink="/cart" (click)="menuOpen.set(false)">
+            Cart
+            @if (cartQuantity) {
+              <span class="shopping-count">{{ cartQuantity }}</span>
+            }
+          </a>
         }
         @if (user) {
           <button type="button" (click)="signOut()">Sign out</button>

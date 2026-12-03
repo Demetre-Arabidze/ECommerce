@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { productFixture } from '../product.fixtures';
@@ -5,7 +7,10 @@ import { ProductCard } from './product-card';
 
 describe('ProductCard', () => {
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [ProductCard], providers: [provideRouter([])] });
+    TestBed.configureTestingModule({
+      imports: [ProductCard],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
   });
 
   it('shows the authoritative GEL price, an image fallback and no invented rating', () => {

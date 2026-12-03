@@ -1,0 +1,115 @@
+@let line = item();
+@let locked = cart.busy();
+<article class="line" [attr.aria-labelledby]="'cart-line-' + line.id">
+  <app-product-image [src]="line.imageUrl" [showFallbackText]="false" class="image" />
+  <div class="item-info">
+    <h3 [id]="'cart-line-' + line.id">
+      @if (line.isAvailable) {
+        <a [routerLink]="['/products', line.productId]">{{ line.productName }}</a>
+      } @else {
+        {{ line.productName }}
+      }
+    </h3>
+    <p class="unit-price">
+      <strong>{{ line.finalUnitPrice | gelPrice }}</strong> each
+      @if (line.hasDiscount) {
+        <s
+          ><span class="visually-hidden">Original unit price </span
+          >{{ line.unitPrice | gelPrice }}</s
+        >
+      }
+    </p>
+    @if (line.hasDiscount && line.discountName) {
+      <p class="promotion">{{ line.discountName }}</p>
+    }
+    <p class="availability" [class.available]="line.isAvailable">
+      @if (line.isAvailable) {
+        In stock
+      } @else if (line.availableStock > 0 && line.availableStock < line.quantity) {
+        Requested quantity unavailable. Try a smaller quantity or remove this item.
+      } @else {
+        This item is unavailable. Remove it to continue.
+      }
+    </p>
+    <p class="stock">Available stock: {{ line.availableStock }}</p>
+  </div>
+  <div class="controls">
+    @if (canChange()) {
+      <form (submit)="$event.preventDefault(); changeQuantity(draft() ?? 0)" novalidate>
+        <label [for]="'cart-quantity-' + line.id">Quantity</label>
+        <div class="quantity-controls">
+          <button
+            type="button"
+            class="icon-button button--secondary"
+            [attr.aria-label]="'Decrease quantity for ' + line.productName"
+            [disabled]="locked || line.quantity <= 1 || line.quantity - 1 > line.availableStock"
+            (click)="changeQuantity(line.quantity - 1)"
+          >
+            <svg lucideMinus aria-hidden="true"></svg>
+          </button>
+          <input
+            #amount
+            [id]="'cart-quantity-' + line.id"
+            type="number"
+            min="1"
+            step="1"
+            [max]="line.availableStock"
+            [value]="draft()"
+            [disabled]="locked"
+            [attr.aria-invalid]="!validDraft() ? 'true' : null"
+            [attr.aria-describedby]="!validDraft() ? 'quantity-help-' + line.id : null"
+            (input)="draft.set(amount.value === '' ? null : amount.valueAsNumber)"
+          />
+          <button
+            type="button"
+            class="icon-button button--secondary"
+            [attr.aria-label]="'Increase quantity for ' + line.productName"
+            [disabled]="locked || line.quantity >= line.availableStock"
+            (click)="changeQuantity(line.quantity + 1)"
+          >
+            <svg lucidePlus aria-hidden="true"></svg>
+          </button>
+          @if (draft() !== line.quantity) {
+            <button
+              type="submit"
+              class="button button--secondary"
+              [disabled]="locked || !validDraft()"
+            >
+              Update
+            </button>
+          }
+        </div>
+        @if (!validDraft()) {
+          <p [id]="'quantity-help-' + line.id" class="availability">
+            Enter a whole number from 1 to {{ line.availableStock }}.
+          </p>
+        }
+      </form>
+    } @else {
+      <p>Quantity: {{ line.quantity }}</p>
+    }
+    <button
+      type="button"
+      class="button button--secondary remove"
+      [attr.aria-label]="'Remove ' + line.productName + ' from cart'"
+      [disabled]="locked"
+      (click)="cart.remove(line.id)"
+    >
+      Remove
+    </button>
+  </div>
+  <dl class="line-totals">
+    <div>
+      <dt>Line subtotal</dt>
+      <dd>{{ line.totalPrice | gelPrice }}</dd>
+    </div>
+    <div>
+      <dt>Discount</dt>
+      <dd>{{ line.discountAmount | gelPrice }}</dd>
+    </div>
+    <div class="final">
+      <dt>Line total</dt>
+      <dd>{{ line.finalTotalPrice | gelPrice }}</dd>
+    </div>
+  </dl>
+</article>

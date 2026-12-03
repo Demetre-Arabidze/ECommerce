@@ -40,6 +40,13 @@
       <p [class.available]="item.stock > 0" class="availability">
         {{ item.stock > 0 ? 'In stock' : 'Out of stock' }}
       </p>
+      <app-product-shopping-actions
+        [productId]="item.id"
+        [productName]="item.name"
+        [active]="item.status === activeStatus"
+        [inStock]="item.stock > 0"
+        [stock]="item.stock"
+      />
     </div>
   </div>
 </article>
