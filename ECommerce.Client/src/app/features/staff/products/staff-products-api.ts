@@ -1,8 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { ParamMap } from '@angular/router';
 import { environment } from '../../../../environments/environment';
 import { PagedResult } from '../../../shared/models/paged-result';
-import { catalogParams } from '../../catalog/catalog-query';
+import { catalogParams, readCatalogQuery, sameCatalogQuery } from '../../catalog/catalog-query';
 import {
   ProductDto,
   ProductImageDto,
@@ -13,6 +14,20 @@ import {
 
 export interface StaffProductQuery extends ProductQuery {
   readonly status?: ProductStatus;
+}
+
+export function readStaffProductQuery(params: ParamMap): StaffProductQuery {
+  const value = params.get('status');
+  const status =
+    value === '1' ? ProductStatus.Active : value === '2' ? ProductStatus.Inactive : undefined;
+  return { ...readCatalogQuery(params), status };
+}
+
+export function sameStaffProductQuery(
+  first: StaffProductQuery,
+  second: StaffProductQuery,
+): boolean {
+  return first.status === second.status && sameCatalogQuery(first, second);
 }
 
 export interface CreateProductDto {

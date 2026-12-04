@@ -279,6 +279,9 @@ describe('Staff product and category management', () => {
     const harness = await edit(['StoreManager']);
     const shell = harness.routeNativeElement!;
     expect(shell.querySelector('.product-facts')?.textContent).toContain('7');
+    expect(shell.querySelector('a[href="/staff/inventory/17"]')?.textContent).toContain(
+      'Manage inventory',
+    );
     expect(shell.querySelector<HTMLInputElement>('[formControlName="price"]')?.value).toBe('199.9');
     expect(shell.textContent).not.toContain('Soft-delete product');
     select(shell, 'status', 'Active');

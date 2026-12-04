@@ -182,6 +182,7 @@ describe('Staff dashboard', () => {
     ]);
     expect(shell.textContent).toContain('Up to 10');
     expect(shell.querySelector('.inventory-link a')?.getAttribute('href')).toBe('/staff/inventory');
+    expect(items[0].querySelector('a')?.getAttribute('href')).toBe('/staff/inventory/2');
   });
 
   it('shows backend zeroes and an empty low-stock list without invalid chart widths', async () => {
@@ -268,13 +269,22 @@ describe('Staff dashboard', () => {
     expect(metrics(shell)).toHaveLength(6);
   });
 
-  it('cancels the request when leaving for inventory and leaves that page as a placeholder', async () => {
+  it('cancels the request when leaving for inventory and reloads the summary when revisited', async () => {
     const harness = await open();
     const pending = getSummary();
     await harness.navigateByUrl('/staff/inventory');
+    await settle(harness);
     expect(pending.cancelled).toBe(true);
-    expect(harness.routeNativeElement?.textContent).toContain('Phase 9.3');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Inventory');
     http.expectNone(dashboardUrl);
+    http.expectOne(api + '/categories').flush([]);
+    http.expectOne((request) => request.url === api + '/products/admin').flush(productPage());
+    await harness.navigateByUrl('/staff/dashboard');
+    getSummary().flush(sample);
+    await settle(harness);
+    expect(harness.routeNativeElement?.querySelector('.stock-list')?.textContent).toContain(
+      'Wireless headphones',
+    );
   });
 
   it('clears data after session expiration and uses the existing sign-in flow', async () => {

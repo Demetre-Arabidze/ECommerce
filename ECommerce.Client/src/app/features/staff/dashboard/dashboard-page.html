@@ -117,13 +117,7 @@
         <p>Active products at or below minimum stock. Up to 10, lowest stock first.</p>
       </div>
       <div class="inventory-link">
-        <a
-          class="button button--secondary"
-          routerLink="/staff/inventory"
-          aria-describedby="inventory-availability"
-          >View inventory</a
-        >
-        <span id="inventory-availability">Management tools arrive in Phase 9.3.</span>
+        <a class="button button--secondary" routerLink="/staff/inventory">View inventory</a>
       </div>
     </header>
     @if (data.lowStockItems.length === 0) {
@@ -132,7 +126,11 @@
       <ul class="stock-list" aria-label="Low-stock products preview">
         @for (item of data.lowStockItems; track item.productId) {
           <li>
-            <strong>{{ item.productName }}</strong>
+            <a
+              [routerLink]="['/staff/inventory', item.productId]"
+              [attr.aria-label]="'Manage stock for ' + item.productName"
+              ><strong>{{ item.productName }}</strong></a
+            >
             <dl>
               <div>
                 <dt>In stock</dt>

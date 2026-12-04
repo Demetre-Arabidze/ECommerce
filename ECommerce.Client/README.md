@@ -94,6 +94,17 @@ The forms use the existing SQL limits of 150 characters for product names and 50
 
 Run the staff integration verification from the repository root with `dotnet run --project tests/ECommerce.StaffCatalog.Verification -c Release`. It requires SQL Server LocalDB and uses a randomly named disposable database with fixture authentication.
 
+## Staff inventory
+
+With the API running, sign in as Admin or StoreManager and open [Inventory](http://localhost:4200/staff/inventory). Check the search, category, product status, availability filters and pagination. The API supports filtering by in-stock or out-of-stock. The dashboard provides a preview of up to ten low-stock active products. In the inventory list, positive stock at or below the minimum is marked low and zero stock is marked out of stock.
+
+1. Open a product from Inventory, the product editor or the dashboard preview. Confirm that the minimum stock link opens the product editor and that the stock screen also works for an inactive product.
+2. On a database approved for test writes, receive a positive whole quantity and enter a reason. Confirm the refreshed stock and the new movement. Remove stock and review the preview before confirming.
+3. Adjust stock to a different absolute quantity, including zero when appropriate. Check the signed difference and confirm the operation. An unchanged quantity produces no adjustment. Inspect movement history, which is returned in full by the backend in newest-first order.
+4. To verify a concurrent change with approved test data, open an operation in two tabs. Complete one, then submit the other. Review the refreshed stock and movements before starting a new operation.
+
+All five inventory endpoints require Admin or StoreManager. Stock changes return the recorded movement. The editor checks the displayed stock again before sending the write and reconciles from the API after a conflict or uncertain result. The current write contract has no expected-stock version or idempotency key, so the check cannot guarantee that stock stays the same before the server receives the mutation. Check the latest history after an uncertain result.
+
 ## Build and test
 
 ```powershell

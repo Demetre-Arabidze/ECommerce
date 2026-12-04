@@ -1,0 +1,45 @@
+<ol class="movements" aria-label="Stock movements, newest first">
+  @for (movement of movements(); track movement.id) {
+    <li>
+      <div class="movement-heading">
+        <div>
+          <h3>{{ labels[movement.type] ?? 'Unknown movement' }}</h3>
+          <p class="muted">
+            {{ automated(movement.type) ? 'Order activity' : 'Manual operation' }}
+          </p>
+        </div>
+        <time [attr.datetime]="utc(movement.createdAt)">{{
+          utc(movement.createdAt) | date: 'medium'
+        }}</time>
+      </div>
+      <dl>
+        <div>
+          <dt>Change</dt>
+          <dd
+            [class.added]="movement.quantityChange > 0"
+            [class.removed]="movement.quantityChange < 0"
+          >
+            {{ movement.quantityChange > 0 ? '+' : '' }}{{ movement.quantityChange | number }}
+          </dd>
+        </div>
+        <div>
+          <dt>Previous stock</dt>
+          <dd>{{ movement.previousStock | number }}</dd>
+        </div>
+        <div>
+          <dt>New stock</dt>
+          <dd>{{ movement.newStock | number }}</dd>
+        </div>
+        <div>
+          <dt>Performed by</dt>
+          <dd>
+            {{ movement.performedByUserId === null ? '—' : 'User #' + movement.performedByUserId }}
+          </dd>
+        </div>
+      </dl>
+      @if (movement.reason; as reason) {
+        <p class="reason"><span class="muted">Reason</span> {{ reason }}</p>
+      }
+    </li>
+  }
+</ol>

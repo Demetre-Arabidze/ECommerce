@@ -49,12 +49,29 @@ export const staffRoutes: Routes = [
             (page) => page.StaffCategoriesPage,
           ),
       },
+      {
+        path: 'inventory',
+        title: 'Inventory | Nexora Staff',
+        loadComponent: () =>
+          import('../../features/staff/inventory/inventory-overview').then(
+            (page) => page.InventoryOverview,
+          ),
+      },
+      {
+        path: 'inventory/:productId',
+        title: 'Product inventory | Nexora Staff',
+        loadComponent: () =>
+          import('../../features/staff/inventory/inventory-detail').then(
+            (page) => page.InventoryDetail,
+          ),
+      },
       ...staffNavigation
         .filter(
           (section) =>
             section.path !== 'dashboard' &&
             section.path !== 'products' &&
-            section.path !== 'categories',
+            section.path !== 'categories' &&
+            section.path !== 'inventory',
         )
         .map(({ path, name, message }) => ({
           path,

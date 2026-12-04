@@ -160,6 +160,12 @@
                 [attr.aria-label]="'Edit ' + item.name"
                 >Edit</a
               >
+              <a
+                class="button button--secondary"
+                [routerLink]="['/staff/inventory', item.id]"
+                [attr.aria-label]="'Manage stock for ' + item.name"
+                >Manage stock</a
+              >
             </div>
           </li>
         }

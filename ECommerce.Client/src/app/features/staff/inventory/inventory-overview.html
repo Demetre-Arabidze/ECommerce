@@ -1,0 +1,168 @@
+<header class="heading">
+  <app-page-heading
+    title="Inventory"
+    description="Check stock levels and record inventory changes."
+  />
+  <a class="button button--secondary" routerLink="/staff/dashboard" fragment="low-stock-title"
+    >Low-stock preview</a
+  >
+</header>
+
+@let categoryState = categories.state();
+<form class="panel" [formGroup]="form" (ngSubmit)="apply()">
+  <div class="fields">
+    <label class="field"
+      >Search
+      <input
+        type="search"
+        formControlName="search"
+        maxlength="200"
+        placeholder="Name, description or brand"
+    /></label>
+    <label class="field"
+      >Category
+      <select formControlName="categoryId">
+        <option [ngValue]="null">All categories</option>
+        @if (categoryState.status === 'loaded') {
+          @for (category of categoryState.value; track category.id) {
+            <option [ngValue]="category.id">{{ category.name }}</option>
+          }
+        }
+        @if (query().categoryId; as id) {
+          @if (missingCategory(id)) {
+            <option [ngValue]="id">Category #{{ id }}</option>
+          }
+        }
+      </select>
+    </label>
+    <label class="field"
+      >Product status
+      <select formControlName="status">
+        <option [ngValue]="null">All statuses</option>
+        <option [ngValue]="status.Active">Active</option>
+        <option [ngValue]="status.Inactive">Inactive</option>
+      </select>
+    </label>
+    <label class="field"
+      >Stock availability
+      <select formControlName="inStock">
+        <option [ngValue]="null">Any stock</option>
+        <option [ngValue]="true">In stock</option>
+        <option [ngValue]="false">Out of stock</option>
+      </select>
+    </label>
+  </div>
+  @if (categoryState.status === 'error') {
+    <div class="actions">
+      <p role="alert">Category options could not be loaded.</p>
+      <button class="button button--secondary" type="button" (click)="categories.refresh()">
+        Retry categories
+      </button>
+    </div>
+  }
+  <div class="actions">
+    <button class="button" type="submit" [disabled]="form.invalid">Apply filters</button>
+    <button class="button button--secondary" type="button" (click)="clear()">Clear filters</button>
+  </div>
+</form>
+
+@let state = products.state();
+@switch (state.status) {
+  @case ('loading') {
+    <app-content-state kind="loading" title="Loading inventory…" />
+  }
+  @case ('error') {
+    <app-content-state
+      kind="error"
+      title="Inventory could not be loaded."
+      [description]="state.error.message"
+    >
+      <button type="button" class="button button--secondary" (click)="products.refresh()">
+        Try again
+      </button>
+    </app-content-state>
+  }
+  @case ('loaded') {
+    <p role="status">
+      {{ state.value.totalCount | number }}
+      {{ state.value.totalCount === 1 ? 'product' : 'products' }}
+    </p>
+    @if (state.value.items.length === 0) {
+      <app-content-state
+        kind="empty"
+        [title]="
+          state.value.totalCount ? 'This page has no products.' : 'No products match these filters.'
+        "
+      >
+        @if (state.value.totalCount) {
+          <a class="button button--secondary" routerLink="/staff/inventory" [queryParams]="page(1)"
+            >First page</a
+          >
+        }
+      </app-content-state>
+    } @else {
+      <ul class="inventory-list" aria-label="Product inventory">
+        @for (item of state.value.items; track item.id) {
+          <li class="panel inventory-row">
+            <div class="identity">
+              <app-product-image [src]="item.primaryImageUrl" [showFallbackText]="false" />
+              <div>
+                <h2>{{ item.name }}</h2>
+                <p class="muted">
+                  {{ item.categoryName }}
+                  @if (item.brand) {
+                    <span>· {{ item.brand }}</span>
+                  }
+                </p>
+                <span class="badge" [class.active]="item.status === status.Active">
+                  {{ item.status === status.Active ? 'Active' : 'Inactive' }}
+                </span>
+              </div>
+            </div>
+            <dl class="facts">
+              <div>
+                <dt>Current stock</dt>
+                <dd>{{ item.stock | number }}</dd>
+              </div>
+              <div>
+                <dt>Minimum stock</dt>
+                <dd>{{ item.minimumStock | number }}</dd>
+              </div>
+            </dl>
+            <app-stock-status [stock]="item.stock" [minimumStock]="item.minimumStock" />
+            <a
+              class="button button--secondary"
+              [routerLink]="['/staff/inventory', item.id]"
+              [attr.aria-label]="'Manage stock for ' + item.name"
+              ><svg lucideWarehouse aria-hidden="true"></svg> Manage stock</a
+            >
+          </li>
+        }
+      </ul>
+      @if (state.value.totalPages > 1) {
+        <nav class="pagination" aria-label="Inventory pages">
+          @if (state.value.hasPreviousPage) {
+            <a
+              class="button button--secondary"
+              routerLink="/staff/inventory"
+              [queryParams]="page(state.value.pageNumber - 1)"
+              >Previous</a
+            >
+          }
+          <span
+            >Page {{ state.value.pageNumber | number }} of
+            {{ state.value.totalPages | number }}</span
+          >
+          @if (state.value.hasNextPage) {
+            <a
+              class="button button--secondary"
+              routerLink="/staff/inventory"
+              [queryParams]="page(state.value.pageNumber + 1)"
+              >Next</a
+            >
+          }
+        </nav>
+      }
+    }
+  }
+}

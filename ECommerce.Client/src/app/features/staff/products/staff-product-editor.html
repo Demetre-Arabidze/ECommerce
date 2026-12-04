@@ -54,6 +54,11 @@
           </div>
         }
       </dl>
+      <div class="actions">
+        <a class="button button--secondary" [routerLink]="['/staff/inventory', item.id]"
+          >Manage inventory</a
+        >
+      </div>
     } @else {
       <p class="muted">
         Products start active with zero stock. Add images and specifications after saving.

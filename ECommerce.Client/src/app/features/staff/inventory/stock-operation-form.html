@@ -1,0 +1,136 @@
+<section class="panel" aria-labelledby="stock-operation-title">
+  <h2 id="stock-operation-title">Stock operations</h2>
+  <div class="actions" role="group" aria-label="Choose a stock operation">
+    <button
+      #receive
+      class="button button--secondary"
+      type="button"
+      [disabled]="busy() || !!confirmation()"
+      (click)="open('in', receive)"
+    >
+      <svg lucideArrowDownToLine aria-hidden="true"></svg> Stock in
+    </button>
+    <button
+      #remove
+      class="button button--secondary danger"
+      type="button"
+      [disabled]="busy() || !!confirmation() || stock() === 0"
+      (click)="open('out', remove)"
+    >
+      <svg lucideArrowUpFromLine aria-hidden="true"></svg> Stock out
+    </button>
+    <button
+      #adjust
+      class="button button--secondary"
+      type="button"
+      [disabled]="busy() || !!confirmation()"
+      (click)="open('adjust', adjust)"
+    >
+      <svg lucideSlidersHorizontal aria-hidden="true"></svg> Adjust stock
+    </button>
+  </div>
+  @if (stock() === 0) {
+    <p class="muted">Stock out is unavailable at zero stock.</p>
+  }
+  @if (operation(); as operation) {
+    <div class="operation">
+      <h3>{{ operation.title }}</h3>
+      @if (kind() === 'adjust') {
+        <p class="muted">
+          Set the total stock to a new level. Stock in and stock out change it by a quantity.
+        </p>
+      }
+      <form [formGroup]="form" (ngSubmit)="prepare()" novalidate>
+        <fieldset [disabled]="busy() || !!confirmation()">
+          <legend class="visually-hidden">{{ operation.title }}</legend>
+          <div class="fields">
+            <label class="field">
+              {{ operation.label }}
+              <input
+                #quantityInput
+                formControlName="quantity"
+                aria-describedby="stock-quantity-error"
+                type="number"
+                [min]="kind() === 'adjust' ? 0 : 1"
+                [max]="maxInt"
+                step="1"
+                required
+              />
+              <small class="invalid" id="stock-quantity-error">
+                @if (form.controls.quantity.touched) {
+                  {{ quantityError() }}
+                }
+              </small>
+            </label>
+            <label class="field">
+              Reason
+              <textarea
+                formControlName="reason"
+                aria-describedby="stock-reason-hint"
+                rows="2"
+                [maxlength]="reasonLimit"
+                required
+              ></textarea>
+              <small
+                id="stock-reason-hint"
+                [class.invalid]="form.controls.reason.touched && form.controls.reason.invalid"
+                >Required, up to 500 characters.</small
+              >
+            </label>
+          </div>
+          <dl class="projection">
+            <div>
+              <dt>Current stock</dt>
+              <dd>{{ stock() | number }}</dd>
+            </div>
+            <div>
+              <dt>{{ operation.label }}</dt>
+              <dd>
+                {{
+                  form.controls.quantity.value === null
+                    ? '—'
+                    : (form.controls.quantity.value | number)
+                }}
+              </dd>
+            </div>
+            @if (projection(); as preview) {
+              @if (!quantityError()) {
+                @if (kind() === 'adjust') {
+                  <div>
+                    <dt>Quantity difference</dt>
+                    <dd>
+                      {{ preview.difference > 0 ? '+' : '' }}{{ preview.difference | number }}
+                    </dd>
+                  </div>
+                }
+                <div>
+                  <dt>Projected stock</dt>
+                  <dd>{{ preview.next | number }}</dd>
+                </div>
+              }
+            }
+          </dl>
+          <div class="actions">
+            <button class="button" type="submit">
+              {{ busy() ? 'Checking and saving…' : operation.button }}
+            </button>
+            <button class="button button--secondary" type="button" (click)="close()">Cancel</button>
+          </div>
+        </fieldset>
+      </form>
+      @if (confirmation(); as pending) {
+        <app-staff-confirm
+          [message]="
+            pending.kind === 'adjust'
+              ? 'Set stock to ' + (pending.request.newStock | number) + '?'
+              : 'Remove ' + (pending.request.quantity | number) + ' from stock?'
+          "
+          [action]="pending.kind === 'adjust' ? 'Confirm adjustment' : 'Confirm removal'"
+          [busy]="busy()"
+          (cancelled)="cancelConfirmation()"
+          (confirmed)="confirm()"
+        />
+      }
+    </div>
+  }
+</section>

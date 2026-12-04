@@ -2,24 +2,23 @@ import { DecimalPipe } from '@angular/common';
 import { Component, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LucidePlus } from '@lucide/angular';
 import { distinctUntilChanged, map } from 'rxjs';
 import { ContentState } from '../../../shared/ui/content-state/content-state';
 import { PageHeading } from '../../../shared/ui/page-heading/page-heading';
-import {
-  DEFAULT_CATALOG_QUERY,
-  catalogParams,
-  isCatalogPrice,
-  readCatalogQuery,
-  sameCatalogQuery,
-} from '../../catalog/catalog-query';
+import { DEFAULT_CATALOG_QUERY, catalogParams, isCatalogPrice } from '../../catalog/catalog-query';
 import { ProductImage } from '../../catalog/components/product-image';
 import { GelPrice } from '../../catalog/components/product-price';
 import { ProductSort, ProductStatus } from '../../catalog/product.models';
 import { CategoriesApi } from '../../categories/categories-api';
 import { staffResource } from '../staff-resource';
-import { StaffProductQuery, StaffProductsApi } from './staff-products-api';
+import {
+  StaffProductQuery,
+  StaffProductsApi,
+  readStaffProductQuery,
+  sameStaffProductQuery,
+} from './staff-products-api';
 
 const sorts: Readonly<Record<ProductSort, string>> = {
   newest: 'Newest first',
@@ -29,13 +28,6 @@ const sorts: Readonly<Record<ProductSort, string>> = {
   priceasc: 'Price low to high',
   pricedesc: 'Price high to low',
 };
-
-function readQuery(params: ParamMap): StaffProductQuery {
-  const value = params.get('status');
-  const status =
-    value === '1' ? ProductStatus.Active : value === '2' ? ProductStatus.Inactive : undefined;
-  return { ...readCatalogQuery(params), status };
-}
 
 @Component({
   selector: 'app-staff-product-list',
@@ -62,12 +54,10 @@ export class StaffProductList {
   protected readonly sorts = Object.entries(sorts);
   protected readonly query = toSignal(
     this.route.queryParamMap.pipe(
-      map(readQuery),
-      distinctUntilChanged(
-        (first, second) => first.status === second.status && sameCatalogQuery(first, second),
-      ),
+      map(readStaffProductQuery),
+      distinctUntilChanged(sameStaffProductQuery),
     ),
-    { initialValue: readQuery(this.route.snapshot.queryParamMap) },
+    { initialValue: readStaffProductQuery(this.route.snapshot.queryParamMap) },
   );
   protected readonly products = staffResource(this.query, (query) => this.api.list(query));
   protected readonly categories = staffResource(signal(true), () => this.categoriesApi.getAll());

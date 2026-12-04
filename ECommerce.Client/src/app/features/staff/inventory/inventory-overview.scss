@@ -1,0 +1,67 @@
+@use '../management';
+
+@include management.frame;
+@include management.fields;
+
+.inventory-list {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.identity {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+
+  app-product-image {
+    border-radius: var(--radius-control);
+    --product-image-ratio: 1;
+    --product-image-symbol-size: 2.5rem;
+    --product-image-placeholder-padding: var(--space-1);
+  }
+
+  h2 {
+    font-size: 1rem;
+  }
+
+  .badge {
+    margin-block-start: var(--space-1);
+  }
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+
+  dd {
+    font-size: 1.2rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.inventory-row > a {
+  justify-self: start;
+}
+
+.pagination {
+  justify-content: center;
+}
+
+@media (min-width: 52rem) {
+  .inventory-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+@media (min-width: 80rem) {
+  .inventory-row {
+    grid-template-columns: minmax(12rem, 1fr) auto minmax(7rem, auto) auto;
+  }
+}

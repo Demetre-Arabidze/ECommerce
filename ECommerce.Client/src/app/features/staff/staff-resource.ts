@@ -18,6 +18,7 @@ export function staffResource<K, T>(key: Signal<K | null>, read: (value: K) => O
 export type StaffWriteFeedback =
   | { readonly status: 'success'; readonly message: string }
   | { readonly status: 'error'; readonly error: ApiError; readonly uncertain: boolean };
+type StaffWriteError = Extract<StaffWriteFeedback, { status: 'error' }>;
 
 export function staffWrite(scope: Signal<object | null> = staffUser()) {
   const auth = inject(AuthService);
@@ -44,7 +45,12 @@ export function staffWrite(scope: Signal<object | null> = staffUser()) {
     reset(): void {
       if (!busy()) feedback.set(null);
     },
-    run<T>(request: Observable<T>, message: string, done: (value: T) => void): void {
+    run<T>(
+      request: Observable<T>,
+      message: string | null,
+      done: (value: T) => void,
+      failed?: (result: StaffWriteError) => void,
+    ): void {
       const key = scope();
       const owner = auth.activeSession()?.user;
       if (!key || !owner || !current(owner, key) || blocked()) return;
@@ -61,14 +67,14 @@ export function staffWrite(scope: Signal<object | null> = staffUser()) {
         .subscribe({
           next: (value) => {
             if (!current(owner, key)) return;
-            feedback.set({ status: 'success', message });
+            if (message !== null) feedback.set({ status: 'success', message });
             done(value);
           },
           error: (failure: unknown) => {
             if (!current(owner, key)) return;
             const error = normalizeHttpError(failure);
             const status = error.status;
-            feedback.set({
+            const result: StaffWriteError = {
               status: 'error',
               error,
               uncertain:
@@ -77,7 +83,9 @@ export function staffWrite(scope: Signal<object | null> = staffUser()) {
                 status === 408 ||
                 status >= 500 ||
                 (status >= 200 && status < 300),
-            });
+            };
+            feedback.set(result);
+            failed?.(result);
           },
         });
     },

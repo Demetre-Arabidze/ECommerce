@@ -28,7 +28,6 @@ export const staffNavigation = [
     path: 'inventory',
     name: 'Inventory',
     icon: LucideWarehouse.icon,
-    message: 'Stock and inventory tools will be available in Phase 9.3.',
   },
   {
     path: 'orders',

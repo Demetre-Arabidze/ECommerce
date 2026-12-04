@@ -1,0 +1,154 @@
+@let item = product.state();
+@let stockState = stock.state();
+@let historyState = history.state();
+
+<header class="heading">
+  <app-page-heading [title]="item.status === 'loaded' ? item.value.name : 'Product inventory'" />
+  <a class="button button--secondary" routerLink="/staff/inventory">Back to inventory</a>
+</header>
+
+@if (productId() === null) {
+  <app-content-state
+    kind="error"
+    title="Invalid product ID."
+    description="Choose a product from inventory."
+  />
+} @else if (item.status === 'loading') {
+  <app-content-state kind="loading" title="Loading product…" />
+} @else if (item.status === 'error') {
+  <app-content-state
+    kind="error"
+    [title]="item.error.status === 404 ? 'Product not found.' : 'Product could not be loaded.'"
+    [description]="item.error.message"
+  >
+    @if (item.error.status !== 404) {
+      <button type="button" class="button button--secondary" (click)="product.refresh()">
+        Try again
+      </button>
+    }
+  </app-content-state>
+} @else if (item.status === 'loaded') {
+  <section class="panel" aria-labelledby="stock-level-title">
+    <div class="identity">
+      <app-product-image [src]="item.value.primaryImageUrl" [showFallbackText]="false" />
+      <div>
+        <h2 id="stock-level-title">Stock levels</h2>
+        <p class="muted">
+          {{ item.value.categoryName }}
+          @if (item.value.brand) {
+            <span>· {{ item.value.brand }}</span>
+          }
+        </p>
+        <span class="badge" [class.active]="item.value.status === productStatus.Active">
+          {{ item.value.status === productStatus.Active ? 'Active' : 'Inactive' }}
+        </span>
+      </div>
+    </div>
+    @switch (stockState.status) {
+      @case ('loading') {
+        <app-content-state kind="loading" title="Loading current stock…" />
+      }
+      @case ('error') {
+        <app-content-state
+          kind="error"
+          title="Stock could not be loaded."
+          [description]="stockState.error.message"
+        >
+          <button type="button" class="button button--secondary" (click)="stock.refresh()">
+            Retry stock
+          </button>
+        </app-content-state>
+      }
+      @case ('loaded') {
+        <dl class="levels">
+          <div>
+            <dt>Current stock</dt>
+            <dd data-current-stock>{{ stockState.value.stock | number }}</dd>
+          </div>
+          <div>
+            <dt>Minimum stock</dt>
+            <dd>{{ stockState.value.minimumStock | number }}</dd>
+          </div>
+          <div>
+            <dt>Stock health</dt>
+            <dd>
+              <app-stock-status
+                [stock]="stockState.value.stock"
+                [minimumStock]="stockState.value.minimumStock"
+                [isLowStock]="stockState.value.isLowStock"
+              />
+            </dd>
+          </div>
+        </dl>
+      }
+    }
+    <div class="actions">
+      <a class="button button--secondary" [routerLink]="['/staff/products', item.value.id, 'edit']"
+        >Edit product and minimum stock</a
+      >
+      <button
+        class="button button--secondary"
+        type="button"
+        [disabled]="
+          write.busy() || stockState.status === 'loading' || historyState.status === 'loading'
+        "
+        (click)="refresh()"
+      >
+        <svg lucideRefreshCw aria-hidden="true"></svg> Refresh inventory
+      </button>
+    </div>
+  </section>
+
+  <app-staff-feedback [feedback]="write.feedback()" />
+  @if (saved() !== null) {
+    <p class="notice success" role="status">
+      Stock change saved. The operation recorded a stock level of {{ saved() | number }}.
+    </p>
+  }
+  @if (review(); as message) {
+    <div class="notice" role="status">
+      <p>{{ message }}</p>
+      <button
+        class="button button--secondary"
+        type="button"
+        [disabled]="!refreshed() || write.busy()"
+        (click)="acknowledge()"
+      >
+        Start a new operation
+      </button>
+    </div>
+  } @else if (stockState.status === 'loaded') {
+    <app-stock-operation-form
+      [stock]="stockState.value.stock"
+      [busy]="write.busy()"
+      (submitted)="submit($event)"
+    />
+  }
+
+  <section class="panel" aria-labelledby="movement-title">
+    <h2 id="movement-title">Stock movement history</h2>
+    @switch (historyState.status) {
+      @case ('loading') {
+        <app-content-state kind="loading" title="Loading stock movements…" />
+      }
+      @case ('error') {
+        <app-content-state
+          kind="error"
+          title="Stock movements could not be loaded."
+          [description]="historyState.error.message"
+        >
+          <button type="button" class="button button--secondary" (click)="history.refresh()">
+            Retry history
+          </button>
+        </app-content-state>
+      }
+      @case ('loaded') {
+        @if (historyState.value.length) {
+          <app-stock-movement-history [movements]="historyState.value" />
+        } @else {
+          <app-content-state kind="empty" title="No stock movements recorded yet." />
+        }
+      }
+    }
+  </section>
+}
