@@ -1,7 +1,7 @@
 import { Router, UrlTree } from '@angular/router';
 import { CUSTOMER_ROLES, STAFF_ROLES, hasAnyRole } from './auth.models';
 
-export const customerPaths = ['cart', 'wishlist', 'orders'] as const;
+export const customerPaths = ['cart', 'wishlist', 'checkout', 'orders'] as const;
 export const staffPaths = [
   'dashboard',
   'products',
@@ -30,7 +30,10 @@ function accessFor(url: string): Access | null {
   if (path === '/account') {
     return 'account';
   }
-  if (customerPaths.some((item) => path === '/' + item)) {
+  if (
+    customerPaths.some((item) => path === '/' + item) ||
+    /^\/orders\/\d+(?:\/confirmation)?$/.test(path)
+  ) {
     return 'customer';
   }
   if (path === '/staff' || staffPaths.some((item) => path === '/staff/' + item)) {

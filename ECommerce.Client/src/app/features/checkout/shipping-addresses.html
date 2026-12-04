@@ -1,0 +1,65 @@
+@let state = resource.state();
+@let editing = editor();
+@if (state.status === 'loading') {
+  <app-content-state kind="loading" title="Loading saved addresses…" />
+} @else if (state.status === 'error') {
+  <app-content-state
+    kind="error"
+    title="Saved addresses could not be loaded."
+    [description]="state.error.message"
+  >
+    <button type="button" class="button button--secondary" (click)="invalidate()">Try again</button>
+  </app-content-state>
+} @else if (state.status === 'loaded') {
+  @if (state.value.length) {
+    <fieldset class="address-list" [disabled]="locked() || !!editing">
+      <legend class="visually-hidden">Select a shipping address</legend>
+      @for (address of state.value; track address.id) {
+        <div class="choice" [class.selected]="selectedId() === address.id">
+          <label>
+            <input
+              type="radio"
+              name="shipping-address"
+              [value]="address.id"
+              [checked]="selectedId() === address.id"
+              (change)="selectedId.set(address.id)"
+            />
+            <span class="visually-hidden"
+              >Ship to {{ address.recipientName }}, {{ address.addressLine }},
+              {{ address.city }}</span
+            >
+          </label>
+          <app-address-text [address]="address" />
+          <div class="address-actions">
+            @if (address.isDefault) {
+              <span>Default</span>
+            }
+            <button type="button" class="button button--secondary" (click)="edit(address)">
+              Edit address
+            </button>
+          </div>
+        </div>
+      }
+    </fieldset>
+  } @else if (!editing) {
+    <p role="status">Add a shipping address to continue.</p>
+  }
+  @if (editing) {
+    <app-address-form
+      [initial]="editing === 'create' ? null : editing"
+      [busy]="saving()"
+      [error]="error()"
+      (saved)="save($event)"
+      (cancelled)="edit(null)"
+    />
+  } @else {
+    <button
+      type="button"
+      class="button button--secondary add-address"
+      [disabled]="locked()"
+      (click)="edit('create')"
+    >
+      Add address
+    </button>
+  }
+}

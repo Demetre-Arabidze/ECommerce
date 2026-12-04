@@ -75,10 +75,13 @@
               checkout.
             </p>
           }
-          <button type="button" class="button" disabled aria-describedby="checkout-availability">
-            <svg lucideLockKeyhole aria-hidden="true"></svg> Proceed to checkout
-          </button>
-          <p id="checkout-availability">Checkout is coming soon.</p>
+          @if (cart.canCheckout && !store.busy()) {
+            <a class="button" routerLink="/checkout">Proceed to checkout</a>
+          } @else {
+            <button type="button" class="button" disabled>
+              <svg lucideLockKeyhole aria-hidden="true"></svg> Proceed to checkout
+            </button>
+          }
         </aside>
       </div>
     }

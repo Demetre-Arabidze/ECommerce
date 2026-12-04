@@ -1,0 +1,41 @@
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <fieldset [disabled]="busy()">
+    <legend>{{ initial() ? 'Edit shipping address' : 'New shipping address' }}</legend>
+    <div class="fields">
+      @for (field of fields; track field.key) {
+        @let id = prefix() + '-' + field.key;
+        @let message = fieldError(field.key);
+        <div class="field" [class.wide]="field.key === 'addressLine'">
+          <label [for]="id">{{ field.label }}</label>
+          <input
+            [id]="id"
+            [type]="field.key === 'phoneNumber' ? 'tel' : 'text'"
+            [attr.autocomplete]="field.autocomplete"
+            [attr.maxlength]="field.max"
+            [formControlName]="field.key"
+            [attr.aria-invalid]="message ? 'true' : null"
+            [attr.aria-describedby]="message ? id + '-error' : null"
+            required
+          />
+          @if (message) {
+            <span class="error" [id]="id + '-error'">{{ message }}</span>
+          }
+        </div>
+      }
+    </div>
+    @if (!initial()) {
+      <label class="default"
+        ><input type="checkbox" formControlName="isDefault" /> Set as default address</label
+      >
+    }
+    @if (error(); as failure) {
+      <p class="error" role="alert">{{ failure.message }}</p>
+    }
+    <div class="actions">
+      <button class="button" type="submit">{{ busy() ? 'Saving…' : 'Save address' }}</button>
+      <button class="button button--secondary" type="button" (click)="cancelled.emit()">
+        Cancel
+      </button>
+    </div>
+  </fieldset>
+</form>

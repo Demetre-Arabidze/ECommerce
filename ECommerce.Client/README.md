@@ -27,7 +27,7 @@ The browser keeps the JWT and session metadata in sessionStorage for the current
 ### Manual verification with authorized accounts
 
 1. As a guest, visit /orders or /staff/orders. Sign-in should retain the protected destination.
-2. Sign in as an existing Customer after opening /orders. Expect the order placeholder, then open /account to verify the API profile. Reload the page to verify restoration. Opening /staff should show access denied.
+2. Sign in as an existing Customer after opening /orders. Expect the order history, then open /account to verify the API profile. Reload the page to verify restoration. Opening /staff should show access denied.
 3. Sign out. Sign in as an existing StoreManager or Admin from /login and expect /staff/dashboard. A staff-only account opening /cart should see access denied. An account assigned Customer plus a staff role can open both areas.
 4. For a registration check, use a new email address only when your test database can accept a new Customer record. Check that registration signs in immediately, then sign out and verify /account returns to sign-in.
 
@@ -52,8 +52,21 @@ Use an authorized Customer account and a test database approved for cart and wis
 1. As a guest, filter the catalog or open a product. Select Add to cart or the wishlist heart. Sign in and verify the original page opens with the same filters or product. Select the action again to make the change.
 2. Add an in-stock product from the catalog and another quantity from its details. Verify the header badge matches the sum of quantities. Open [the cart](http://localhost:4200/cart), change a quantity, and compare the GEL prices, discount, and order summary with the API. Remove one line, then test cancelling and confirming Clear cart.
 3. Save an active product, including one that is out of stock. Verify the heart and count across the catalog, details, and [wishlist](http://localhost:4200/wishlist). Add an available saved product to the cart and confirm it remains saved. Remove a saved product and test Clear wishlist.
-4. If your approved test data includes unavailable products or low stock, verify that those cart lines stay visible, the cart explains why checkout is blocked, and inactive wishlist entries can still be removed. Checkout is disabled in Phase 6.
+4. If your approved test data includes unavailable products or low stock, verify that those cart lines stay visible, the cart explains why checkout is blocked, and inactive wishlist entries can still be removed.
 5. Sign out and sign in with a different authorized account. The header and shopping pages should show only the current Customer's data. Staff-only accounts have no access to these pages.
+
+## Checkout and customer orders
+
+Build and restart the backend before testing checkout. The Customer-only `POST /api/orders` now requires an explicit, non-negative decimal `expectedTotalAmount` alongside the shipping `addressId` and `paymentMethod` (`1` for cash on delivery). Use the current cart total after discounts. Delivery and additional tax are zero. If the total changes, the API returns HTTP 409 before saving an order, deducting stock or clearing the cart. A fully discounted order can send zero.
+
+1. Sign in as an authorized Customer, open [Checkout](http://localhost:4200/checkout) from a cart with available items, and check that the server’s default address is selected. Use an approved test database before adding or editing an address.
+2. Review the GEL amount and cash-on-delivery payment method. Place an order only on a test database approved for order writes. Check the order number, pending payment, shipping snapshot, and emptied cart badge. Reload the confirmation page and verify that it still loads the same order.
+3. Open [Your orders](http://localhost:4200/orders), check pagination where applicable, and open a detail page. With an approved Pending or Confirmed order, verify that cancellation requires confirmation and that the order then shows Cancelled. Delivered orders link to the existing product review section.
+4. To check price protection with approved test data, change an applicable price or discount after opening checkout. The first submission should return a conflict, refresh the cart, and ask you to confirm the new amount. Confirmation alone should never place the order.
+
+Checkout has no server-side idempotency key. The client prevents overlapping submissions within the current session and does not automatically resend a failed order request. If an outcome is uncertain, check order history and refresh the cart before starting another purchase.
+
+The backend verification executable runs the actual controller, model validation, error middleware, pricing and checkout service with fixture authentication and in-memory repositories. From the repository root, run `dotnet run --project tests/ECommerce.Checkout.Verification -c Release`. It does not start the production API or connect to SQL Server.
 
 ## Build and test
 

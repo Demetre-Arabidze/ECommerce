@@ -1,0 +1,47 @@
+@use '../../../styles/tokens';
+@use 'purchase-page';
+
+@include purchase-page.frame;
+
+.history {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.order-card {
+  align-items: start;
+  justify-items: start;
+}
+
+.order-card dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+}
+
+.order-card dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+.order-card dt,
+.order-card time {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.pagination {
+  align-items: center;
+  justify-content: center;
+}
+
+@media (min-width: tokens.$breakpoint-desktop) {
+  .order-card {
+    grid-template-columns: minmax(8rem, auto) 1fr auto;
+    align-items: center;
+  }
+}

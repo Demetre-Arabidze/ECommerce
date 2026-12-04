@@ -55,6 +55,12 @@ namespace ECommerce.Application.Services
                     "This payment method is not currently supported.");
             }
 
+            if (request.ExpectedTotalAmount is not decimal expectedTotal || expectedTotal < 0m)
+            {
+                throw new BadRequestException(
+                    "A non-negative expected total is required.");
+            }
+
             Order order = null!;
 
             await _unitOfWork.ExecuteInTransactionAsync(async () =>
@@ -101,36 +107,17 @@ namespace ECommerce.Application.Services
                     }
                 }
 
-                // 4. CREATE ORDER AND SHIPPING SNAPSHOT
-                order = new Order
-                {
-                    UserId = userId,
-
-                    Status = OrderStatus.Pending,
-                    PaymentStatus = PaymentStatus.Pending,
-                    PaymentMethod = request.PaymentMethod,
-
-                    RecipientName = address.RecipientName,
-                    PhoneNumber = address.PhoneNumber,
-                    AddressLine = address.AddressLine,
-                    City = address.City,
-                    PostalCode = address.PostalCode,
-                    Country = address.Country,
-
-                    ShippingCost = 0m,
-                    TaxAmount = 0m,
-
-                    CreatedAt = DateTime.UtcNow
-                };
-
-
-                // 5. CALCULATE CURRENT PRODUCT PRICES
+                // 4. CALCULATE CURRENT PRODUCT PRICES AND LINE SNAPSHOTS
                 var prices = await _pricingService.GetPricesAsync(
                     cart.Items.Select(i => i.Product));
 
                 const decimal maxMoney = 9999999999999999.99m;
+                const decimal shippingCost = 0m;
+                const decimal taxAmount = 0m;
+                decimal subtotal = 0m;
+                decimal discountAmount = 0m;
+                var orderItems = new List<OrderItem>();
 
-                // 6. CREATE ORDER ITEM SNAPSHOTS
                 foreach (var item in cart.Items)
                 {
                     var pricing = prices[item.ProductId];
@@ -142,7 +129,7 @@ namespace ECommerce.Application.Services
                         pricing.DiscountAmount * item.Quantity;
 
                     if (lineTotal > maxMoney ||
-                        order.Subtotal > maxMoney - lineTotal)
+                        subtotal > maxMoney - lineTotal)
                     {
                         throw new BadRequestException(
                             "Order subtotal exceeds the allowed limit.");
@@ -165,33 +152,54 @@ namespace ECommerce.Application.Services
                         DiscountName = pricing.DiscountName
                     };
 
-                    order.Items.Add(orderItem);
-
-                    order.Subtotal += lineTotal;
-
-                    order.DiscountAmount += lineDiscount;
+                    orderItems.Add(orderItem);
+                    subtotal += lineTotal;
+                    discountAmount += lineDiscount;
                 }
 
-                // 7. CALCULATE FINAL ORDER TOTAL
-                order.TotalAmount =
-                    order.Subtotal
-                    - order.DiscountAmount
-                    + order.ShippingCost
-                    + order.TaxAmount;
+                // 5. CONFIRM THE TOTAL BEFORE MAKING ANY WRITES
+                decimal totalAmount = subtotal - discountAmount + shippingCost + taxAmount;
 
-                if (order.TotalAmount > maxMoney)
+                if (totalAmount > maxMoney)
                 {
                     throw new BadRequestException(
                         "Order total exceeds the allowed limit.");
                 }
 
+                if (totalAmount != expectedTotal)
+                {
+                    throw new ConflictException(
+                        "Your order total has changed. Review the updated cart total before placing your order.");
+                }
 
-                // 8. SAVE ORDER AND ORDER ITEMS
+                // 6. CREATE ORDER AND SHIPPING SNAPSHOT
+                order = new Order
+                {
+                    UserId = userId,
+                    Status = OrderStatus.Pending,
+                    PaymentStatus = PaymentStatus.Pending,
+                    PaymentMethod = request.PaymentMethod,
+                    RecipientName = address.RecipientName,
+                    PhoneNumber = address.PhoneNumber,
+                    AddressLine = address.AddressLine,
+                    City = address.City,
+                    PostalCode = address.PostalCode,
+                    Country = address.Country,
+                    Subtotal = subtotal,
+                    DiscountAmount = discountAmount,
+                    ShippingCost = shippingCost,
+                    TaxAmount = taxAmount,
+                    TotalAmount = totalAmount,
+                    CreatedAt = DateTime.UtcNow,
+                    Items = orderItems
+                };
+
+                // 7. SAVE ORDER AND ORDER ITEMS
                 await _orderRepository.AddAsync(order);
 
                 await _unitOfWork.SaveChangesAsync();
 
-                // 9. REDUCE INVENTORY
+                // 8. REDUCE INVENTORY
                 foreach (var item in cart.Items
                     .OrderBy(i => i.ProductId))
                 {
@@ -204,7 +212,7 @@ namespace ECommerce.Application.Services
                         userId);
                 }   
 
-                // 10. CLEAR CUSTOMER CART
+                // 9. CLEAR CUSTOMER CART
                 foreach (var item in cart.Items.ToList())
                 {
                     _cartItemRepository.Delete(item);
@@ -213,7 +221,7 @@ namespace ECommerce.Application.Services
 
                 cart.UpdatedAt = DateTime.UtcNow;
 
-                // 11. SAVE REMAINING CHANGES
+                // 10. SAVE REMAINING CHANGES
                 await _unitOfWork.SaveChangesAsync();
             });
 

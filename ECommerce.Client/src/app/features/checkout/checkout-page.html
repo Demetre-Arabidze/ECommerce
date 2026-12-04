@@ -1,0 +1,159 @@
+@let state = cart.state();
+@let basket = state.data;
+@let failure = issue();
+@if (customer()) {
+  <div class="purchase-page">
+    <header class="page-top">
+      <app-page-heading title="Checkout" />
+      <a routerLink="/cart">Back to cart</a>
+    </header>
+    <nav aria-label="Checkout progress">
+      <ol class="steps">
+        <li><a routerLink="/cart">Cart</a></li>
+        <li aria-current="step">Checkout</li>
+        <li>Confirmation</li>
+      </ol>
+    </nav>
+
+    @if (failure) {
+      <div class="notice" role="alert">
+        @if (failure.uncertain) {
+          <strong>We could not confirm whether your order was placed.</strong>
+          <p>
+            Your order may already exist. Check your order history before trying to place another
+            order.
+          </p>
+          <div class="actions">
+            <a class="button button--secondary" routerLink="/orders">Check order history</a>
+            <button
+              type="button"
+              class="button button--secondary"
+              [disabled]="cart.busy()"
+              (click)="cart.refresh()"
+            >
+              Refresh cart
+            </button>
+          </div>
+        } @else {
+          <p>{{ failure.error.message }}</p>
+          @if (failure.error.status === 404) {
+            <p>Select another shipping address or add one to continue.</p>
+          }
+        }
+      </div>
+    }
+    @if (state.loading || (cart.busy() && !placing())) {
+      <app-content-state kind="loading" title="Checking your cart…" />
+    }
+    @if (state.loadError; as error) {
+      <app-content-state
+        kind="error"
+        title="Your cart could not be refreshed."
+        [description]="error.message"
+      >
+        <button type="button" class="button button--secondary" (click)="cart.refresh()">
+          Try again
+        </button>
+      </app-content-state>
+    } @else if (basket) {
+      @if (basket.items.length === 0 && !state.loading) {
+        <app-content-state kind="empty" title="Your cart is empty.">
+          <a class="button" routerLink="/products">Browse products</a>
+        </app-content-state>
+      } @else if (!basket.canCheckout && !state.loading) {
+        <app-content-state
+          kind="error"
+          title="Some items are unavailable."
+          description="Update the quantities or remove unavailable items before checking out."
+        >
+          <a class="button button--secondary" routerLink="/cart">Review cart</a>
+        </app-content-state>
+      } @else if (basket.canCheckout && (!cart.busy() || placing() || failure)) {
+        <div class="purchase-layout" [attr.aria-busy]="placing() ? 'true' : null">
+          <div class="sections">
+            <section class="panel" aria-labelledby="shipping-heading">
+              <h2 id="shipping-heading">Shipping address</h2>
+              <app-shipping-addresses [locked]="placing()" />
+            </section>
+            <section class="panel" aria-labelledby="payment-heading">
+              <h2 id="payment-heading">Payment method</h2>
+              <p class="payment"><svg lucideBanknote aria-hidden="true"></svg> Cash on delivery</p>
+              <p class="muted">Pay when your order arrives.</p>
+            </section>
+          </div>
+          <aside class="panel summary" aria-labelledby="checkout-summary">
+            <h2 id="checkout-summary">Order summary</h2>
+            <ul class="checkout-items">
+              @for (item of basket.items; track item.id) {
+                <li>
+                  <span
+                    >{{ item.productName }} <small>× {{ item.quantity }}</small></span
+                  >
+                  <strong>{{ item.finalTotalPrice | gelPrice }}</strong>
+                </li>
+              }
+            </ul>
+            <dl class="totals">
+              <div>
+                <dt>Subtotal</dt>
+                <dd>{{ basket.subtotal | gelPrice }}</dd>
+              </div>
+              <div>
+                <dt>Discount</dt>
+                <dd>{{ basket.discountAmount | gelPrice }}</dd>
+              </div>
+              <div>
+                <dt>Delivery</dt>
+                <dd>{{ 0 | gelPrice }}</dd>
+              </div>
+              <div>
+                <dt>Additional tax</dt>
+                <dd>{{ 0 | gelPrice }}</dd>
+              </div>
+              <div class="total">
+                <dt>Total</dt>
+                <dd>{{ basket.totalPrice | gelPrice }}</dd>
+              </div>
+            </dl>
+            <p class="muted">Delivery and additional tax are currently zero.</p>
+            @if (
+              failure && failure.error.status === 409 && !cart.busy() && confirmedCart() !== basket
+            ) {
+              <div class="review-total">
+                @if (failure.previousTotal !== basket.totalPrice) {
+                  <p>
+                    Previous total {{ failure.previousTotal | gelPrice }}. Review the new total
+                    before placing your order.
+                  </p>
+                } @else {
+                  <p>
+                    Review the refreshed cart and confirm the total before placing your order again.
+                  </p>
+                }
+                <button
+                  class="button button--secondary"
+                  type="button"
+                  (click)="confirmedCart.set(basket)"
+                >
+                  Confirm total {{ basket.totalPrice | gelPrice }}
+                </button>
+              </div>
+            }
+            <button
+              type="button"
+              class="button place-order"
+              [disabled]="!canPlace()"
+              (click)="placeOrder(basket)"
+            >
+              <svg lucideLockKeyhole aria-hidden="true"></svg>
+              {{ placing() ? 'Placing order…' : 'Place order' }}
+            </button>
+            @if (placing()) {
+              <p class="muted" role="status">Placing your order. Please wait on this page.</p>
+            }
+          </aside>
+        </div>
+      }
+    }
+  </div>
+}

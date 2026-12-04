@@ -1,0 +1,94 @@
+@use '../../../styles/tokens';
+@use 'purchase-page';
+
+@include purchase-page.frame;
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+}
+
+.facts dt,
+time {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+.progress,
+.lines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress li {
+  border-inline-start: 3px solid var(--color-border);
+  padding: var(--space-2);
+  color: var(--color-muted);
+}
+
+.progress .reached {
+  border-color: var(--color-focus);
+  color: var(--color-text);
+}
+
+.progress [aria-current] {
+  border-radius: var(--radius-control);
+  background: var(--color-accent-surface);
+  color: var(--color-link);
+  font-weight: 700;
+}
+
+.lines li {
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+}
+
+.lines li + li {
+  border-block-start: 1px solid var(--color-border);
+}
+
+h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.discount {
+  color: var(--color-discount);
+}
+
+.cancelled,
+.danger {
+  color: var(--color-error);
+}
+
+.placed {
+  color: var(--color-success);
+  font-weight: 650;
+}
+
+.confirmation {
+  display: grid;
+  gap: var(--space-2);
+}
+
+@media (min-width: tokens.$breakpoint-tablet) {
+  .progress {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .progress li {
+    border-inline-start: 0;
+    border-block-start: 3px solid var(--color-border);
+  }
+}

@@ -1,0 +1,99 @@
+@let state = orders.state();
+<div class="purchase-page">
+  <header class="page-top">
+    <app-page-heading title="Your orders" />
+    <a routerLink="/products">Continue shopping</a>
+  </header>
+  @switch (state.status) {
+    @case ('loading') {
+      <app-content-state kind="loading" title="Loading your orders…" />
+    }
+    @case ('error') {
+      <app-content-state
+        kind="error"
+        title="Order history could not be loaded."
+        [description]="state.error.message"
+      >
+        <button type="button" class="button button--secondary" (click)="orders.refresh()">
+          Try again
+        </button>
+      </app-content-state>
+    }
+    @case ('loaded') {
+      @let page = state.value;
+      @if (page.totalCount === 0) {
+        <app-content-state kind="empty" title="You haven’t placed an order yet.">
+          <a class="button" routerLink="/products">Browse products</a>
+        </app-content-state>
+      } @else if (page.items.length === 0) {
+        <app-content-state kind="empty" title="There are no orders on this page.">
+          <a class="button button--secondary" routerLink="/orders">First page</a>
+        </app-content-state>
+      } @else {
+        <ul class="history">
+          @for (order of page.items; track order.id) {
+            <li class="panel order-card">
+              <div>
+                <h2>Order #{{ order.id }}</h2>
+                <time [attr.datetime]="dateTime(order.createdAt)">{{
+                  dateTime(order.createdAt) | date: 'mediumDate'
+                }}</time>
+              </div>
+              <dl>
+                <div>
+                  <dt>Order status</dt>
+                  <dd>{{ status[order.status] ?? 'Unknown' }}</dd>
+                </div>
+                <div>
+                  <dt>Payment status</dt>
+                  <dd>{{ payment[order.paymentStatus] ?? 'Unknown' }}</dd>
+                </div>
+                <div>
+                  <dt>Payment method</dt>
+                  <dd>{{ method[order.paymentMethod] ?? 'Unknown' }}</dd>
+                </div>
+                <div>
+                  <dt>Quantity</dt>
+                  <dd>{{ order.totalItems }}</dd>
+                </div>
+                <div>
+                  <dt>Total</dt>
+                  <dd>
+                    <strong>{{ order.totalAmount | gelPrice }}</strong>
+                  </dd>
+                </div>
+              </dl>
+              <a
+                class="button button--secondary"
+                [routerLink]="['/orders', order.id]"
+                [attr.aria-label]="'View details for order ' + order.id"
+                >View details</a
+              >
+            </li>
+          }
+        </ul>
+        @if (page.totalPages > 1) {
+          <nav class="actions pagination" aria-label="Order history pages">
+            @if (page.hasPreviousPage) {
+              <a
+                class="button button--secondary"
+                routerLink="/orders"
+                [queryParams]="{ page: page.pageNumber - 1 }"
+                >Previous</a
+              >
+            }
+            <span>Page {{ page.pageNumber }} of {{ page.totalPages }}</span>
+            @if (page.hasNextPage) {
+              <a
+                class="button button--secondary"
+                routerLink="/orders"
+                [queryParams]="{ page: page.pageNumber + 1 }"
+                >Next</a
+              >
+            }
+          </nav>
+        }
+      }
+    }
+  }
+</div>

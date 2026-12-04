@@ -100,15 +100,32 @@ export const routes: Routes = [
           import('./features/shopping/wishlist/wishlist-page').then((page) => page.WishlistPage),
       },
       {
+        path: 'checkout',
+        canActivate: [customerGuard],
+        loadChildren: () =>
+          import('./features/checkout/checkout.routes').then((module) => module.checkoutRoutes),
+      },
+      {
         path: 'orders',
         title: 'Your orders | Nexora',
-        data: {
-          heading: 'Your orders',
-          message: 'Order history is coming soon.',
-          storefront: true,
-        },
         canActivate: [customerGuard],
-        loadComponent: availabilityPage,
+        loadComponent: () =>
+          import('./features/orders/order-history-page').then((page) => page.OrderHistoryPage),
+      },
+      {
+        path: 'orders/:id/confirmation',
+        title: 'Order confirmation | Nexora',
+        data: { confirmation: true },
+        canActivate: [customerGuard],
+        loadComponent: () =>
+          import('./features/orders/order-detail-page').then((page) => page.OrderDetailPage),
+      },
+      {
+        path: 'orders/:id',
+        title: 'Order details | Nexora',
+        canActivate: [customerGuard],
+        loadComponent: () =>
+          import('./features/orders/order-detail-page').then((page) => page.OrderDetailPage),
       },
       {
         path: '**',

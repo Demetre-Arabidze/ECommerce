@@ -169,6 +169,9 @@ describe('Nexora routes', () => {
     await harness.navigateByUrl('/orders');
     http.expectOne(categoriesUrl).flush([]);
     flushShopping(http);
+    http
+      .expectOne((request) => request.url === environment.apiBaseUrl + '/orders/my')
+      .flush(productPage([], 1, 10));
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Your orders');
   });
 

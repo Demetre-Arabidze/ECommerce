@@ -1,0 +1,177 @@
+@let state = resource.state();
+<div class="purchase-page">
+  <header class="page-top">
+    <app-page-heading [title]="confirmation ? 'Order confirmation' : 'Order details'" />
+    <a routerLink="/orders">Your orders</a>
+  </header>
+  @if (notice(); as feedback) {
+    <p [class.notice]="feedback.error" [attr.role]="feedback.error ? 'alert' : 'status'">
+      {{ feedback.message }}
+    </p>
+  }
+  @if (!id()) {
+    <app-content-state kind="error" title="Order not found." />
+  } @else if (state.status === 'loading') {
+    <app-content-state kind="loading" title="Loading order…" />
+  } @else if (state.status === 'error') {
+    @if (state.error.status === 404) {
+      <app-content-state
+        kind="error"
+        title="Order not found."
+        description="This order could not be found in your order history."
+      />
+    } @else {
+      <app-content-state
+        kind="error"
+        title="The order could not be loaded."
+        [description]="state.error.message"
+      >
+        <button type="button" class="button button--secondary" (click)="resource.refresh()">
+          Try again
+        </button>
+      </app-content-state>
+    }
+  } @else if (state.status === 'loaded') {
+    @let order = state.value;
+    @if (confirmation && order.status !== orderStatus.Cancelled) {
+      <p class="placed" role="status">Your order has been placed.</p>
+    }
+    <section class="panel" aria-labelledby="order-heading">
+      <div class="page-top">
+        <h2 id="order-heading">Order #{{ order.id }}</h2>
+        <time [attr.datetime]="dateTime(order.createdAt)">{{
+          dateTime(order.createdAt) | date: 'medium'
+        }}</time>
+      </div>
+      <dl class="facts">
+        <div>
+          <dt>Order status</dt>
+          <dd>{{ status[order.status] ?? 'Unknown' }}</dd>
+        </div>
+        <div>
+          <dt>Payment method</dt>
+          <dd>{{ method[order.paymentMethod] ?? 'Unknown' }}</dd>
+        </div>
+        <div>
+          <dt>Payment status</dt>
+          <dd>{{ payment[order.paymentStatus] ?? 'Unknown' }}</dd>
+        </div>
+      </dl>
+      @if (order.status === orderStatus.Cancelled) {
+        <p class="cancelled">This order was cancelled.</p>
+      } @else if (order.status >= orderStatus.Pending && order.status <= orderStatus.Delivered) {
+        <ol class="progress" aria-label="Order progress">
+          @for (step of steps; track step) {
+            <li
+              [class.reached]="step <= order.status"
+              [attr.aria-current]="step === order.status ? 'step' : null"
+            >
+              {{ status[step] }}
+            </li>
+          }
+        </ol>
+      }
+      @if (canCancel(order)) {
+        <div>
+          <button
+            #cancelTrigger
+            type="button"
+            class="button button--secondary danger"
+            [attr.aria-expanded]="confirming()"
+            [disabled]="cancelling()"
+            (click)="confirming.set(!confirming())"
+          >
+            Cancel order
+          </button>
+        </div>
+        @if (confirming()) {
+          <div class="confirmation" role="group" aria-label="Confirm order cancellation">
+            <p>Cancel order #{{ order.id }}?</p>
+            <div class="actions">
+              <button
+                #keepOrder
+                type="button"
+                class="button button--secondary"
+                [disabled]="cancelling()"
+                (click)="keepExistingOrder()"
+              >
+                Keep order
+              </button>
+              <button
+                type="button"
+                class="button button--secondary danger"
+                [disabled]="cancelling()"
+                (click)="cancelOrder()"
+              >
+                {{ cancelling() ? 'Cancelling…' : 'Confirm cancellation' }}
+              </button>
+            </div>
+          </div>
+        }
+      }
+    </section>
+    <div class="purchase-layout">
+      <section class="panel" aria-labelledby="ordered-products">
+        <h2 id="ordered-products">Ordered products</h2>
+        <ul class="lines">
+          @for (item of order.items; track item.id) {
+            <li>
+              <h3>{{ item.productName }}</h3>
+              <p class="muted">{{ item.quantity }} × {{ item.unitPrice | gelPrice }}</p>
+              @if (item.discountAmount > 0) {
+                <p class="discount">
+                  {{ item.discountName || 'Discount' }} −{{ item.discountAmount | gelPrice }}
+                </p>
+              }
+              <p>
+                Line total <strong>{{ item.finalTotalPrice | gelPrice }}</strong>
+              </p>
+              @if (order.status === orderStatus.Delivered) {
+                <a [routerLink]="['/products', item.productId]" fragment="product-reviews"
+                  >View product and reviews</a
+                >
+              }
+            </li>
+          }
+        </ul>
+      </section>
+      <div class="sections">
+        <section class="panel" aria-labelledby="order-address">
+          <h2 id="order-address">Shipping address</h2>
+          <app-address-text [address]="order.shippingAddress" />
+        </section>
+        <section class="panel" aria-labelledby="order-totals">
+          <h2 id="order-totals">Order total</h2>
+          <dl class="totals">
+            <div>
+              <dt>Subtotal</dt>
+              <dd>{{ order.subtotal | gelPrice }}</dd>
+            </div>
+            <div>
+              <dt>Discount</dt>
+              <dd>{{ order.discountAmount | gelPrice }}</dd>
+            </div>
+            <div>
+              <dt>Shipping</dt>
+              <dd>{{ order.shippingCost | gelPrice }}</dd>
+            </div>
+            <div>
+              <dt>Tax</dt>
+              <dd>{{ order.taxAmount | gelPrice }}</dd>
+            </div>
+            <div class="total">
+              <dt>Total</dt>
+              <dd>{{ order.totalAmount | gelPrice }}</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+    </div>
+    @if (confirmation) {
+      <div class="actions">
+        <a class="button" [routerLink]="['/orders', order.id]">View order details</a>
+        <a class="button button--secondary" routerLink="/products">Continue shopping</a>
+      </div>
+    }
+  }
+</div>

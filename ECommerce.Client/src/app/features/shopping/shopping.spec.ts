@@ -145,7 +145,9 @@ describe('Shopping cart and wishlist', () => {
     expect(shell.querySelector('.summary')?.textContent).toContain('110.00');
     expect(shell.querySelector('.summary')?.textContent).toContain('508.00');
     expect(shell.querySelector('.checkout-blocked')).toBeNull();
-    expect(button(shell, 'Proceed to checkout').disabled).toBe(true);
+    expect(shell.querySelector('.summary a[href="/checkout"]')?.textContent).toContain(
+      'Proceed to checkout',
+    );
     expectCartBadge(shell, 2);
     expect(shell.querySelector('[aria-label="Wishlist, 1 saved"]')?.textContent).toContain('1');
     await harness.navigateByUrl('/wishlist');
