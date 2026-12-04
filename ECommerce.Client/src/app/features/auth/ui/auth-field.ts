@@ -1,4 +1,4 @@
-import { Component, input, signal } from '@angular/core';
+import { Component, input, linkedSignal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { LucideEye, LucideEyeOff } from '@lucide/angular';
 
@@ -53,5 +53,9 @@ export class AuthField {
   readonly maxLength = input<number>();
   readonly hint = input<string>();
   readonly error = input<string>();
-  protected readonly visible = signal(false);
+  readonly visibilityReset = input(0);
+  protected readonly visible = linkedSignal({
+    source: this.visibilityReset,
+    computation: () => false,
+  });
 }

@@ -74,10 +74,10 @@ export const routes: Routes = [
       },
       {
         path: 'account',
-        title: 'Your account | Nexora',
         canActivate: [authenticationGuard],
-        loadComponent: () =>
-          import('./features/auth/account-page').then((page) => page.AccountPage),
+        canActivateChild: [authenticationGuard],
+        loadChildren: () =>
+          import('./features/account/account.routes').then((area) => area.accountRoutes),
       },
       {
         path: 'access-denied',

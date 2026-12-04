@@ -38,7 +38,7 @@
           (click)="menuOpen.set(false)"
         >
           <svg lucideUserRound aria-hidden="true"></svg>
-          <span class="action-label identity">{{ user.firstName || 'Account' }}</span>
+          <span class="action-label identity">{{ auth.displayFirstName() || 'Account' }}</span>
         </a>
         @if (auth.hasStaffAccess()) {
           <a

@@ -1,0 +1,29 @@
+@use 'account-page';
+
+@include account-page.frame;
+
+.profile,
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3);
+}
+
+.profile dt,
+.shortcuts span {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.profile dd {
+  font-weight: 650;
+}
+
+.shortcuts a {
+  gap: var(--space-1);
+  text-decoration: none;
+}
+
+.shortcuts a:hover {
+  border-color: var(--color-link);
+}

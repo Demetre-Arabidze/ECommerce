@@ -1,0 +1,58 @@
+<app-page-heading title="Personal information" />
+@let state = profile.state();
+@switch (state.status) {
+  @case ('loading') {
+    <app-content-state kind="loading" title="Loading your profile…" />
+  }
+  @case ('error') {
+    <app-content-state
+      kind="error"
+      title="Your profile could not be loaded."
+      [description]="state.error.message"
+    >
+      <button class="button button--secondary" type="button" (click)="profile.refresh()">
+        Try again
+      </button>
+    </app-content-state>
+  }
+  @case ('loaded') {
+    <form class="panel" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <fieldset [disabled]="saving()">
+        <legend class="visually-hidden">Edit personal information</legend>
+        <app-auth-field
+          fieldId="profile-first-name"
+          label="First name"
+          autocomplete="given-name"
+          [control]="form.controls.firstName"
+          [maxLength]="50"
+          [error]="errorFor('firstName', 'First name')"
+        />
+        <app-auth-field
+          fieldId="profile-last-name"
+          label="Last name"
+          autocomplete="family-name"
+          [control]="form.controls.lastName"
+          [maxLength]="50"
+          [error]="errorFor('lastName', 'Last name')"
+        />
+        <dl>
+          <dt class="muted">Email</dt>
+          <dd>{{ state.value.email }}</dd>
+        </dl>
+        @if (error(); as failure) {
+          <p class="feedback" role="alert">{{ failure.message }}</p>
+        }
+        @if (saved()) {
+          <p class="feedback" role="status">Profile saved.</p>
+        }
+        <div class="actions">
+          <button class="button" type="submit">{{ saving() ? 'Saving…' : 'Save changes' }}</button>
+          <button class="button button--secondary" type="button" (click)="discard()">Cancel</button>
+        </div>
+      </fieldset>
+      @if (saving()) {
+        <span class="visually-hidden" role="status">Saving your profile</span>
+      }
+    </form>
+  }
+}

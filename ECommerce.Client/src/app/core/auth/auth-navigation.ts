@@ -27,11 +27,12 @@ function accessFor(url: string): Access | null {
   if (path === '' || path === '/products' || /^\/(?:categories|products)\/-?\d+$/.test(path)) {
     return 'public';
   }
-  if (path === '/account') {
+  if (path === '/account' || path === '/account/profile' || path === '/account/security') {
     return 'account';
   }
   if (
     customerPaths.some((item) => path === '/' + item) ||
+    path === '/account/addresses' ||
     /^\/orders\/\d+(?:\/confirmation)?$/.test(path)
   ) {
     return 'customer';

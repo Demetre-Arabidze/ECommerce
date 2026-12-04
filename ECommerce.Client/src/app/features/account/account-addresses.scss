@@ -1,0 +1,41 @@
+@use 'account-page';
+
+@include account-page.frame;
+
+.address-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.address-cards li {
+  align-content: start;
+}
+
+.editor {
+  max-width: 44rem;
+}
+
+.default-label {
+  width: fit-content;
+  border-radius: var(--radius-control);
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-accent-surface);
+  color: var(--color-link);
+  font-size: var(--font-size-small);
+  font-weight: 700;
+}
+
+.confirmation {
+  display: grid;
+  gap: var(--space-2);
+  border-block-start: 1px solid var(--color-border);
+  padding-block-start: var(--space-3);
+}
+
+.danger {
+  color: var(--color-error);
+}

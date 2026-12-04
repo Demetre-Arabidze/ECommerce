@@ -1,15 +1,18 @@
 import { HttpClient } from '@angular/common/http';
 import { DestroyRef, DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, map } from 'rxjs';
+import { EMPTY, Observable, defer, map, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   AuthResponseDto,
   AuthSession,
   CUSTOMER_ROLES,
+  ChangePasswordDto,
+  ChangePasswordResponseDto,
   LoginRequestDto,
   RegisterRequestDto,
   STAFF_ROLES,
+  UpdateUserProfileDto,
   UserProfileDto,
   hasAnyRole,
 } from './auth.models';
@@ -22,9 +25,14 @@ export class AuthService {
   private readonly router = inject(Router);
   private readonly window = inject(DOCUMENT).defaultView;
   private readonly session = signal<AuthSession | null>(null);
+  private readonly profileNames = signal<UpdateUserProfileDto | null>(null);
+  private readonly profileUrl = environment.apiBaseUrl + '/users/me';
   private expiryTimer: number | undefined;
 
   readonly user = computed(() => this.session()?.user ?? null);
+  readonly displayFirstName = computed(
+    () => this.profileNames()?.firstName ?? this.user()?.firstName,
+  );
   readonly isAuthenticated = computed(() => this.user() !== null);
   readonly roles = computed(() => this.user()?.roles ?? []);
   readonly hasCustomerAccess = computed(() => hasAnyRole(this.roles(), CUSTOMER_ROLES));
@@ -45,7 +53,15 @@ export class AuthService {
   }
 
   getProfile(): Observable<UserProfileDto> {
-    return this.http.get<UserProfileDto>(environment.apiBaseUrl + '/users/me');
+    return this.profileRequest(() => this.http.get<UserProfileDto>(this.profileUrl));
+  }
+
+  updateProfile(request: UpdateUserProfileDto): Observable<UserProfileDto> {
+    return this.profileRequest(() => this.http.put<UserProfileDto>(this.profileUrl, request));
+  }
+
+  changePassword(request: ChangePasswordDto): Observable<ChangePasswordResponseDto> {
+    return this.http.put<ChangePasswordResponseDto>(this.profileUrl + '/password', request);
   }
 
   activeSession(): AuthSession | null {
@@ -102,18 +118,42 @@ export class AuthService {
           }
 
           this.useSession(session);
-          try {
-            const stored: AuthResponseDto = {
-              ...session.user,
-              token: session.token,
-              expiresAt: new Date(session.expiresAt).toISOString(),
-            };
-            this.window?.sessionStorage.setItem(SESSION_KEY, JSON.stringify(stored));
-          } catch {
-            // The current tab can use its in-memory session when storage is unavailable.
-          }
+          this.persistSession(session);
         }),
       );
+  }
+
+  private profileRequest(request: () => Observable<UserProfileDto>): Observable<UserProfileDto> {
+    return defer(() => {
+      const session = this.activeSession();
+      if (!session) return EMPTY;
+      return request().pipe(
+        tap((profile) => {
+          if (this.activeSession() !== session || profile.id !== session.user.userId) return;
+          const names = { firstName: profile.firstName, lastName: profile.lastName };
+          const previous = this.profileNames() ?? session.user;
+          if (names.firstName === previous.firstName && names.lastName === previous.lastName)
+            return;
+          // Keep this session's identity stable for cart, order and review request scopes.
+          this.profileNames.set(names);
+          this.persistSession(session, names);
+        }),
+      );
+    });
+  }
+
+  private persistSession(session: AuthSession, names?: UpdateUserProfileDto): void {
+    try {
+      const stored: AuthResponseDto = {
+        ...session.user,
+        ...names,
+        token: session.token,
+        expiresAt: new Date(session.expiresAt).toISOString(),
+      };
+      this.window?.sessionStorage.setItem(SESSION_KEY, JSON.stringify(stored));
+    } catch {
+      // The current tab can still use the in-memory session.
+    }
   }
 
   private restoreSession(): void {
@@ -137,6 +177,7 @@ export class AuthService {
 
   private useSession(session: AuthSession): void {
     this.window?.clearTimeout(this.expiryTimer);
+    this.profileNames.set(null);
     this.session.set(session);
     this.scheduleExpiry(session);
   }
@@ -153,6 +194,7 @@ export class AuthService {
   private clearSession(): void {
     this.window?.clearTimeout(this.expiryTimer);
     this.session.set(null);
+    this.profileNames.set(null);
     try {
       this.window?.sessionStorage.removeItem(SESSION_KEY);
     } catch {

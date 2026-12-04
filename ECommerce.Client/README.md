@@ -68,6 +68,14 @@ Checkout has no server-side idempotency key. The client prevents overlapping sub
 
 The backend verification executable runs the actual controller, model validation, error middleware, pricing and checkout service with fixture authentication and in-memory repositories. From the repository root, run `dotnet run --project tests/ECommerce.Checkout.Verification -c Release`. It does not start the production API or connect to SQL Server.
 
+## Account and saved addresses
+
+Open [Your account](http://localhost:4200/account) from the storefront or staff header. Every signed-in user can edit their first and last names and change their password. Customer accounts also get links to saved addresses, orders, and the wishlist. Staff accounts retain the Staff panel link.
+
+1. Sign in with an authorized test account. Open Personal information and cancel an edit, then save an approved name change. Check the updated name in the header. For a staff account, also check the staff header.
+2. In Security, check the validation and visibility controls. Change the password only on a test account approved for that write. Verify the success message, empty password fields, and existing session. The API does not issue a replacement token or revoke previously issued JWTs when changing a password.
+3. As a Customer, add and edit an address using approved test data, set a different default, then cancel and confirm a deletion. Check the default returned by the server and open checkout from a non-empty cart. Checkout should select the current default. Historical order addresses stay as saved at purchase.
+
 ## Build and test
 
 ```powershell

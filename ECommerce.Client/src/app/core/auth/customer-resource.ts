@@ -29,9 +29,16 @@ export function customerResource<K, T>(
   key: Signal<K | null>,
   read: (key: K, owner: SessionUser) => Observable<T>,
 ) {
+  return sessionResource(key, read, customerUser());
+}
+
+export function sessionResource<K, T>(
+  key: Signal<K | null>,
+  read: (key: K, owner: SessionUser) => Observable<T>,
+  user = inject(AuthService).user,
+) {
   const auth = inject(AuthService);
   const destroyRef = inject(DestroyRef);
-  const user = customerUser();
   const revision = signal(0);
   const scope = computed(() => {
     const owner = user();

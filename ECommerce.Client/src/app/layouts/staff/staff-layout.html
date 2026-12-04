@@ -26,7 +26,7 @@
     </a>
     <a class="icon-button topbar-action" routerLink="/account" aria-label="Your account">
       <svg lucideUserRound aria-hidden="true"></svg>
-      <span class="staff-name">{{ auth.user()?.firstName || 'Account' }}</span>
+      <span class="staff-name">{{ auth.displayFirstName() || 'Account' }}</span>
     </a>
     <app-theme-toggle />
     <button type="button" class="icon-button" aria-label="Sign out" (click)="auth.logout()">

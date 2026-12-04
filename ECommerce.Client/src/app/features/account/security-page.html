@@ -1,0 +1,49 @@
+<app-page-heading title="Security" />
+<form class="panel" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <fieldset [disabled]="saving()">
+    <legend class="visually-hidden">Change password</legend>
+    <h2>Change password</h2>
+    <app-auth-field
+      fieldId="security-current-password"
+      label="Current password"
+      type="password"
+      autocomplete="current-password"
+      [control]="form.controls.currentPassword"
+      [visibilityReset]="maskVersion()"
+      [error]="currentError()"
+    />
+    <app-auth-field
+      fieldId="security-new-password"
+      label="New password"
+      type="password"
+      autocomplete="new-password"
+      [control]="form.controls.password"
+      [visibilityReset]="maskVersion()"
+      [hint]="passwordHint"
+      [error]="newError()"
+    />
+    <app-auth-field
+      fieldId="security-confirm-password"
+      label="Confirm new password"
+      type="password"
+      autocomplete="new-password"
+      [control]="form.controls.confirmPassword"
+      [visibilityReset]="maskVersion()"
+      [error]="confirmationError()"
+    />
+    @if (error(); as failure) {
+      <p class="feedback" role="alert">{{ failure.message }}</p>
+    }
+    @if (message(); as success) {
+      <p class="feedback" role="status">{{ success }}</p>
+    }
+    <div class="actions">
+      <button class="button" type="submit">
+        {{ saving() ? 'Changing password…' : 'Change password' }}
+      </button>
+    </div>
+  </fieldset>
+  @if (saving()) {
+    <span class="visually-hidden" role="status">Changing your password</span>
+  }
+</form>

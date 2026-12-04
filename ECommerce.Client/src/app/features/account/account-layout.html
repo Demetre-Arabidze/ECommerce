@@ -1,0 +1,58 @@
+@if (auth.isAuthenticated()) {
+  <div class="account-layout">
+    <nav class="account-nav" aria-label="Account navigation">
+      <ul>
+        <li>
+          <a
+            routerLink="/account"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            ariaCurrentWhenActive="page"
+          >
+            <svg lucideLayoutDashboard aria-hidden="true"></svg> Overview
+          </a>
+        </li>
+        <li>
+          <a routerLink="/account/profile" routerLinkActive="active" ariaCurrentWhenActive="page">
+            <svg lucideUserRound aria-hidden="true"></svg> Personal information
+          </a>
+        </li>
+        @if (auth.hasCustomerAccess()) {
+          <li>
+            <a routerLink="/orders"><svg lucidePackage aria-hidden="true"></svg> My orders</a>
+          </li>
+          <li>
+            <a
+              routerLink="/account/addresses"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+            >
+              <svg lucideMapPin aria-hidden="true"></svg> Saved addresses
+            </a>
+          </li>
+          <li>
+            <a routerLink="/wishlist"><svg lucideHeart aria-hidden="true"></svg> Wishlist</a>
+          </li>
+        }
+        <li>
+          <a routerLink="/account/security" routerLinkActive="active" ariaCurrentWhenActive="page">
+            <svg lucideShield aria-hidden="true"></svg> Security
+          </a>
+        </li>
+        @if (auth.hasStaffAccess()) {
+          <li>
+            <a routerLink="/staff/dashboard"
+              ><svg lucideLayoutDashboard aria-hidden="true"></svg> Staff panel</a
+            >
+          </li>
+        }
+        <li>
+          <button type="button" (click)="auth.logout()">
+            <svg lucideLogOut aria-hidden="true"></svg> Sign out
+          </button>
+        </li>
+      </ul>
+    </nav>
+    <div class="account-content"><router-outlet /></div>
+  </div>
+}

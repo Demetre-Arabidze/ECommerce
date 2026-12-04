@@ -1,0 +1,56 @@
+<app-page-heading title="Your account" />
+@let result = profile.state();
+@switch (result.status) {
+  @case ('loading') {
+    <app-content-state kind="loading" title="Loading your profile…" />
+  }
+  @case ('error') {
+    <app-content-state
+      kind="error"
+      title="Your profile could not be loaded."
+      [description]="result.error.message"
+    >
+      <button class="button button--secondary" type="button" (click)="profile.refresh()">
+        Try again
+      </button>
+    </app-content-state>
+  }
+  @case ('loaded') {
+    <section class="panel" aria-labelledby="account-profile-heading">
+      <h2 id="account-profile-heading">Profile</h2>
+      <dl class="profile">
+        <div>
+          <dt>Name</dt>
+          <dd>{{ result.value.firstName }} {{ result.value.lastName }}</dd>
+        </div>
+        <div>
+          <dt>Email</dt>
+          <dd>{{ result.value.email }}</dd>
+        </div>
+        @if (result.value.roles.length) {
+          <div>
+            <dt>Roles</dt>
+            <dd>{{ result.value.roles.join(', ') }}</dd>
+          </div>
+        }
+      </dl>
+      <div class="actions">
+        <a class="button" routerLink="/account/profile">Edit personal information</a>
+        <a class="button button--secondary" routerLink="/account/security">Change password</a>
+      </div>
+    </section>
+  }
+}
+@if (auth.hasCustomerAccess()) {
+  <nav class="shortcuts" aria-label="Shopping shortcuts">
+    <a class="panel" routerLink="/orders"
+      ><strong>My orders</strong><span>View orders and shipping status</span></a
+    >
+    <a class="panel" routerLink="/account/addresses"
+      ><strong>Saved addresses</strong><span>Manage delivery addresses</span></a
+    >
+    <a class="panel" routerLink="/wishlist"
+      ><strong>Wishlist</strong><span>Browse your saved products</span></a
+    >
+  </nav>
+}

@@ -1,0 +1,4 @@
+@use 'account-page';
+
+@include account-page.frame;
+@include account-page.form;

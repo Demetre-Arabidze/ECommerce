@@ -1,0 +1,144 @@
+<app-page-heading #heading title="Saved addresses" tabindex="-1" />
+@if (notice(); as message) {
+  <p class="feedback" [attr.role]="message.error ? 'alert' : 'status'">{{ message.message }}</p>
+}
+@let state = list.state();
+@if (state.status === 'loading') {
+  <app-content-state kind="loading" title="Loading saved addresses…" />
+} @else if (state.status === 'error') {
+  <app-content-state
+    kind="error"
+    title="Saved addresses could not be loaded."
+    [description]="state.error.message"
+  >
+    <button class="button button--secondary" type="button" (click)="list.refresh()">
+      Try again
+    </button>
+  </app-content-state>
+} @else if (state.status === 'loaded') {
+  @let mode = editor();
+  @if (mode !== null) {
+    @let edit = detail.state();
+    <section class="panel editor" aria-label="Address editor">
+      @if (mode === 'create' || edit.status === 'loaded') {
+        <app-address-form
+          prefix="account-address"
+          [initial]="mode !== 'create' && edit.status === 'loaded' ? edit.value : null"
+          [busy]="busy()"
+          [error]="formError()"
+          (saved)="save($event)"
+          (cancelled)="closeEditor()"
+        />
+      } @else if (edit.status === 'error') {
+        <app-content-state
+          kind="error"
+          title="The address could not be loaded."
+          [description]="edit.error.message"
+        >
+          <button type="button" class="button button--secondary" (click)="detail.refresh()">
+            Try again
+          </button>
+          <button type="button" class="button button--secondary" (click)="closeEditor()">
+            Cancel
+          </button>
+        </app-content-state>
+      } @else {
+        <app-content-state kind="loading" title="Loading address…">
+          <button type="button" class="button button--secondary" (click)="closeEditor()">
+            Cancel
+          </button>
+        </app-content-state>
+      }
+    </section>
+  } @else {
+    <div class="actions">
+      <button
+        #addButton
+        type="button"
+        class="button"
+        [disabled]="busy()"
+        (click)="openEditor('create')"
+      >
+        Add address
+      </button>
+    </div>
+    @if (state.value.length === 0) {
+      <app-content-state
+        kind="empty"
+        title="You have no saved addresses."
+        description="Add a delivery address for use at checkout."
+      />
+    } @else {
+      <ul class="address-cards" aria-label="Saved shipping addresses">
+        @for (address of state.value; track address.id) {
+          <li class="panel">
+            @if (address.isDefault) {
+              <span class="default-label">Default address</span>
+            }
+            <app-address-text [address]="address" />
+            <div class="actions">
+              <button
+                type="button"
+                class="button button--secondary"
+                [disabled]="busy()"
+                (click)="openEditor(address.id)"
+                [attr.aria-label]="'Edit address at ' + address.addressLine"
+              >
+                Edit
+              </button>
+              @if (!address.isDefault) {
+                <button
+                  type="button"
+                  class="button button--secondary"
+                  [disabled]="busy() || removing() !== null"
+                  (click)="setDefault(address.id)"
+                  [attr.aria-label]="'Set default address to ' + address.addressLine"
+                >
+                  Set as default
+                </button>
+              }
+              <button
+                #removeButton
+                type="button"
+                class="button button--secondary danger"
+                [disabled]="busy()"
+                [attr.aria-expanded]="removing() === address.id"
+                [attr.aria-label]="'Delete address at ' + address.addressLine"
+                (click)="confirmRemove(removing() === address.id ? null : address.id)"
+              >
+                Delete
+              </button>
+            </div>
+            @if (removing() === address.id) {
+              <div class="confirmation" role="group" aria-label="Confirm address deletion">
+                <p>Delete this saved address?</p>
+                <div class="actions">
+                  <button
+                    #keepButton
+                    type="button"
+                    class="button button--secondary"
+                    [disabled]="busy()"
+                    (click)="confirmRemove(null, removeButton)"
+                  >
+                    Keep address
+                  </button>
+                  <button
+                    type="button"
+                    class="button button--secondary danger"
+                    [disabled]="busy()"
+                    (click)="remove(address.id)"
+                  >
+                    Delete address
+                  </button>
+                </div>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    }
+  }
+  @if (busy()) {
+    <span class="visually-hidden" role="status">Updating saved addresses</span>
+  }
+}

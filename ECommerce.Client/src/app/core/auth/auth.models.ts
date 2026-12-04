@@ -31,6 +31,21 @@ export interface UserProfileDto {
   readonly createdAt: string;
 }
 
+export interface UpdateUserProfileDto {
+  readonly firstName: string;
+  readonly lastName: string;
+}
+
+export interface ChangePasswordDto {
+  readonly currentPassword: string;
+  readonly newPassword: string;
+  readonly confirmNewPassword: string;
+}
+
+export interface ChangePasswordResponseDto {
+  readonly message: string;
+}
+
 export interface AuthSession {
   readonly user: SessionUser;
   readonly token: string;
