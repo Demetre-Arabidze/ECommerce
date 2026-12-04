@@ -151,7 +151,7 @@ describe('Staff dashboard', () => {
       'includes products with zero stock',
     );
     const rows = [...shell.querySelectorAll('.chart-row')];
-    expect(rows.map((row) => row.querySelector('dt')?.textContent)).toEqual([
+    expect(rows.map((row) => row.querySelector('dt a')?.textContent)).toEqual([
       'Pending',
       'Confirmed',
       'Processing',
@@ -159,6 +159,8 @@ describe('Staff dashboard', () => {
       'Delivered',
       'Cancelled',
     ]);
+    expect(rows[0].querySelector('dt a')?.getAttribute('href')).toBe('/staff/orders?status=1');
+    expect(rows[5].querySelector('dt a')?.getAttribute('href')).toBe('/staff/orders?status=6');
     expect(rows.map((row) => row.querySelector('.count')?.textContent)).toEqual([
       '5',
       '6',

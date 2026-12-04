@@ -65,13 +65,30 @@ export const staffRoutes: Routes = [
             (page) => page.InventoryDetail,
           ),
       },
+      {
+        path: 'orders',
+        title: 'Orders | Nexora Staff',
+        loadComponent: () =>
+          import('../../features/staff/orders/staff-order-list').then(
+            (page) => page.StaffOrderList,
+          ),
+      },
+      {
+        path: 'orders/:id',
+        title: 'Order details | Nexora Staff',
+        loadComponent: () =>
+          import('../../features/staff/orders/staff-order-detail').then(
+            (page) => page.StaffOrderDetail,
+          ),
+      },
       ...staffNavigation
         .filter(
           (section) =>
             section.path !== 'dashboard' &&
             section.path !== 'products' &&
             section.path !== 'categories' &&
-            section.path !== 'inventory',
+            section.path !== 'inventory' &&
+            section.path !== 'orders',
         )
         .map(({ path, name, message }) => ({
           path,

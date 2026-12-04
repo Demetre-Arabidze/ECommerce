@@ -12,7 +12,7 @@ npm ci
 npm start
 ```
 
-Open [the storefront](http://localhost:4200), [the staff dashboard](http://localhost:4200/staff), or [the development API check](http://localhost:4200/dev/api-check). Product search opens the catalog. Cart and wishlist require the Customer role. Staff routes require Admin or StoreManager. The dashboard, products, and categories are connected to the API.
+Open [the storefront](http://localhost:4200), [the staff dashboard](http://localhost:4200/staff), or [the development API check](http://localhost:4200/dev/api-check). Product search opens the catalog. Cart and wishlist require the Customer role. Staff routes require Admin or StoreManager. The dashboard, products, categories, inventory, and orders are connected to the API.
 
 From the repository root in a second terminal, start the backend with `dotnet run --project ECommerce_API --launch-profile https`. If the browser does not trust the local development certificate, run `dotnet dev-certs https --trust` and verify that [the categories endpoint](https://localhost:7069/api/categories) opens directly. The storefront and diagnostic page use this endpoint. Start Angular on `localhost:4200` to match the backend's development CORS policy.
 
@@ -80,7 +80,7 @@ Open [Your account](http://localhost:4200/account) from the storefront or staff 
 
 Sign in to an authorized Admin or StoreManager account and open [the dashboard](http://localhost:4200/staff/dashboard). Check the store totals, order status counts, inventory alerts, and Refresh dashboard. For a read-only failure check, make the API temporarily unavailable after a successful load and try refreshing. The last successful summary should remain visible with an out-of-date warning.
 
-Paid sales sum paid, non-cancelled orders. Customer totals count users assigned the Customer role. Stock alerts count active products. Low stock means stock at or below the product minimum, so it includes zero-stock products. The preview displays up to 10 rows by stock then product ID. The inventory link opens the Phase 9.3 placeholder.
+Paid sales sum paid, non-cancelled orders. Customer totals count users assigned the Customer role. Stock alerts count active products. Low stock means stock at or below the product minimum, so it includes zero-stock products. The preview displays up to 10 rows by stock then product ID and links to individual inventory pages. Order status labels open the corresponding staff order filter.
 
 ## Staff products and categories
 
@@ -104,6 +104,15 @@ With the API running, sign in as Admin or StoreManager and open [Inventory](http
 4. To verify a concurrent change with approved test data, open an operation in two tabs. Complete one, then submit the other. Review the refreshed stock and movements before starting a new operation.
 
 All five inventory endpoints require Admin or StoreManager. Stock changes return the recorded movement. The editor checks the displayed stock again before sending the write and reconciles from the API after a conflict or uncertain result. The current write contract has no expected-stock version or idempotency key, so the check cannot guarantee that stock stays the same before the server receives the mutation. Check the latest history after an uncertain result.
+
+## Staff order fulfillment
+
+With the API running, sign in as Admin or StoreManager and open [Orders](http://localhost:4200/staff/orders). Filter by customer user ID, order status, payment status or creation dates. Date fields represent calendar days in the browser's time zone and include both selected days. The client sends the first day's local midnight as the inclusive UTC lower bound and the next local day's midnight after the through date as the exclusive UTC upper bound. This also works on days with a daylight-saving offset change. The list count is the server's total for the applied filters.
+
+1. Open an order, compare the historical recipient, shipping address and item prices with its order snapshot, then check the product and inventory links.
+2. With approved test orders, follow Confirmed → Processing → Shipped → Delivered from a pending order. Each write uses the existing staff order API and displays the returned order. Positive cash-on-delivery totals require payment confirmation at delivery, including confirmation of previous receipt when the order is already Paid. A zero-total order requires no collection confirmation. Delivery marks cash-on-delivery payment Paid.
+3. Confirm cancellation on an eligible Pending, Confirmed or Processing order. Paid and Refunded orders are ineligible. Reopen inventory to check the server-generated Order cancelled movement and restored quantity. Revisit the dashboard to check its latest figures.
+4. To check conflict handling, use two staff tabs with approved test data. After changing an order in one tab, submit an incompatible action from the other. Review and acknowledge the refreshed order before choosing another action. The API does not expose an expected status version or idempotency key. An uncertain write is never retried automatically.
 
 ## Build and test
 

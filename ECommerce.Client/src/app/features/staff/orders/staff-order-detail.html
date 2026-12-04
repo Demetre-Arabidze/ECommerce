@@ -1,0 +1,209 @@
+@let state = order.state();
+<header class="heading">
+  <app-page-heading
+    [title]="state.status === 'loaded' ? 'Order #' + state.value.id : 'Order details'"
+  />
+  <a class="button button--secondary" routerLink="/staff/orders" queryParamsHandling="preserve"
+    >Back to orders</a
+  >
+</header>
+
+<app-staff-feedback [feedback]="write.feedback()" />
+@if (review(); as message) {
+  <div class="review" role="status">
+    <p>{{ message }}</p>
+    <button
+      class="button button--secondary"
+      type="button"
+      [disabled]="state.status !== 'loaded' || write.busy()"
+      (click)="acknowledge()"
+    >
+      Acknowledge update
+    </button>
+  </div>
+}
+
+@if (id() === null) {
+  <app-content-state
+    kind="error"
+    title="Invalid order ID."
+    description="Choose an order from the list."
+  />
+} @else if (state.status === 'loading') {
+  <app-content-state kind="loading" title="Loading order…" />
+} @else if (state.status === 'error') {
+  <app-content-state
+    kind="error"
+    [title]="state.error.status === 404 ? 'Order not found.' : 'Order could not be loaded.'"
+    [description]="state.error.message"
+  >
+    <button class="button button--secondary" type="button" (click)="refresh()">Try again</button>
+  </app-content-state>
+} @else if (state.status === 'loaded') {
+  @let item = state.value;
+  <section class="panel" aria-labelledby="fulfillment-heading">
+    <div class="heading">
+      <h2 id="fulfillment-heading" #heading tabindex="-1">Fulfillment</h2>
+      <button
+        type="button"
+        class="button button--secondary"
+        [disabled]="write.busy()"
+        (click)="refresh()"
+      >
+        <svg lucideRefreshCw aria-hidden="true"></svg> Refresh order
+      </button>
+    </div>
+    <dl class="facts">
+      <div>
+        <dt>Customer user ID</dt>
+        <dd>#{{ item.userId }}</dd>
+      </div>
+      <div>
+        <dt>Created</dt>
+        <dd>
+          <time [attr.datetime]="dateTime(item.createdAt)">{{
+            dateTime(item.createdAt) | date: 'medium'
+          }}</time>
+        </dd>
+      </div>
+      <div>
+        <dt>Payment method</dt>
+        <dd>{{ methods[item.paymentMethod] ?? 'Unknown' }}</dd>
+      </div>
+    </dl>
+    <app-staff-order-status [status]="item.status" [payment]="item.paymentStatus" />
+    <app-order-progress [status]="item.status" />
+    @if (item.status === status.Shipped && item.paymentMethod !== cash) {
+      <p class="muted">Delivery confirmation is available for cash-on-delivery orders.</p>
+    }
+    @if (
+      (item.status === status.Pending ||
+        item.status === status.Confirmed ||
+        item.status === status.Processing) &&
+      (item.paymentStatus === payment.Paid || item.paymentStatus === payment.Refunded)
+    ) {
+      <p class="muted">Cancellation is unavailable for a paid or refunded order.</p>
+    }
+    @if (next(item) || canCancel(item)) {
+      <div class="actions">
+        @if (next(item); as transition) {
+          <button
+            #advance
+            class="button"
+            type="button"
+            [disabled]="blocked()"
+            (click)="open({ kind: 'status', transition }, advance)"
+          >
+            {{ transition.label }} <svg lucideArrowRight aria-hidden="true"></svg>
+          </button>
+        }
+        @if (canCancel(item)) {
+          <button
+            #cancel
+            class="button button--secondary danger"
+            type="button"
+            [disabled]="blocked()"
+            (click)="open({ kind: 'cancel' }, cancel)"
+          >
+            Cancel order
+          </button>
+        }
+        @if (write.busy()) {
+          <p class="muted" role="status">Saving order…</p>
+        }
+      </div>
+    }
+  </section>
+
+  <div class="snapshot">
+    <section class="panel" aria-labelledby="ordered-products">
+      <h2 id="ordered-products">Ordered products</h2>
+      <ul class="order-lines">
+        @for (line of item.items; track line.id) {
+          <li>
+            <div class="line-heading">
+              <div>
+                <h3>{{ line.productName }}</h3>
+                <p class="muted">Product #{{ line.productId }}</p>
+              </div>
+              <div class="line-total">
+                <span class="muted">Line total</span
+                ><strong>{{ line.finalTotalPrice | gelPrice }}</strong>
+              </div>
+            </div>
+            <dl class="facts">
+              <div>
+                <dt>Quantity</dt>
+                <dd>{{ line.quantity | number }}</dd>
+              </div>
+              <div>
+                <dt>Original unit price</dt>
+                <dd>{{ line.unitPrice | gelPrice }}</dd>
+              </div>
+              @if (line.discountAmount > 0) {
+                <div>
+                  <dt>{{ line.discountName || 'Discount' }}</dt>
+                  <dd class="discount">−{{ line.discountAmount | gelPrice }}</dd>
+                </div>
+              }
+            </dl>
+            @if (line.productId > 0) {
+              <div class="actions">
+                <a
+                  [routerLink]="['/staff/products', line.productId, 'edit']"
+                  [attr.aria-label]="'Edit product ' + line.productId"
+                  >Edit product</a
+                >
+                <a
+                  [routerLink]="['/staff/inventory', line.productId]"
+                  [attr.aria-label]="'Manage inventory for product ' + line.productId"
+                  >Inventory</a
+                >
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+    <div class="sidebar">
+      <section class="panel" aria-labelledby="order-address">
+        <h2 id="order-address">Shipping address</h2>
+        <app-address-text [address]="item.shippingAddress" />
+      </section>
+      <section class="panel" aria-labelledby="order-totals">
+        <h2 id="order-totals">Order total</h2>
+        <dl class="totals">
+          <div>
+            <dt>Subtotal</dt>
+            <dd>{{ item.subtotal | gelPrice }}</dd>
+          </div>
+          <div>
+            <dt>Discount</dt>
+            <dd>{{ item.discountAmount | gelPrice }}</dd>
+          </div>
+          <div>
+            <dt>Shipping</dt>
+            <dd>{{ item.shippingCost | gelPrice }}</dd>
+          </div>
+          <div>
+            <dt>Tax</dt>
+            <dd>{{ item.taxAmount | gelPrice }}</dd>
+          </div>
+          <div class="total">
+            <dt>Total</dt>
+            <dd>{{ item.totalAmount | gelPrice }}</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+  </div>
+
+  @if (selection(); as pending) {
+    <app-order-action-dialog
+      [action]="pending.action"
+      [order]="pending.order"
+      (dismissed)="dismiss()"
+      (confirmed)="submit($event)"
+    />
+  }
+}

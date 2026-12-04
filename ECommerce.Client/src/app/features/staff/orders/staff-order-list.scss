@@ -1,0 +1,51 @@
+@use '../management';
+
+@include management.frame;
+@include management.fields;
+
+.fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+.order-list {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.order-row {
+  align-items: center;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+
+.order-row > a {
+  justify-self: start;
+}
+
+.identity,
+.order-payment,
+.amount {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.identity h2 {
+  font-size: 1.125rem;
+}
+
+.amount strong {
+  font-size: 1.2rem;
+}
+
+.pagination {
+  justify-content: center;
+}
+
+@media (min-width: 73rem) {
+  .order-row {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(8rem, 0.65fr) auto;
+  }
+}

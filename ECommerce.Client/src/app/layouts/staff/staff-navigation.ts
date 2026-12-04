@@ -33,7 +33,6 @@ export const staffNavigation = [
     path: 'orders',
     name: 'Orders',
     icon: LucideClipboardList.icon,
-    message: 'Order management will be available in a later phase.',
   },
   {
     path: 'discounts',

@@ -61,7 +61,11 @@
       <dl class="order-chart">
         @for (entry of breakdown(); track entry.status) {
           <div class="chart-row" [attr.data-tone]="entry.tone">
-            <dt>{{ entry.label }}</dt>
+            <dt>
+              <a routerLink="/staff/orders" [queryParams]="{ status: entry.status }">{{
+                entry.label
+              }}</a>
+            </dt>
             <dd>
               <span class="track" aria-hidden="true"
                 ><span [style.width.%]="entry.width"></span

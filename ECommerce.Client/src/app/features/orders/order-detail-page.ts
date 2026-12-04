@@ -17,6 +17,7 @@ import { ContentState } from '../../shared/ui/content-state/content-state';
 import { PageHeading } from '../../shared/ui/page-heading/page-heading';
 import { AddressText } from '../addresses/address-text';
 import { GelPrice } from '../catalog/components/product-price';
+import { OrderProgress } from './order-progress';
 import {
   OrderDto,
   OrderPlacement,
@@ -36,7 +37,7 @@ function parseOrderId(value: string | null): number | null {
 
 @Component({
   selector: 'app-order-detail-page',
-  imports: [AddressText, ContentState, DatePipe, GelPrice, PageHeading, RouterLink],
+  imports: [AddressText, ContentState, DatePipe, GelPrice, OrderProgress, PageHeading, RouterLink],
   templateUrl: './order-detail-page.html',
   styleUrl: './order-detail-page.scss',
 })
@@ -84,13 +85,6 @@ export class OrderDetailPage {
   protected readonly method = paymentMethodLabels;
   protected readonly dateTime = orderDateTime;
   protected readonly orderStatus = OrderStatus;
-  protected readonly steps = [
-    OrderStatus.Pending,
-    OrderStatus.Confirmed,
-    OrderStatus.Processing,
-    OrderStatus.Shipped,
-    OrderStatus.Delivered,
-  ] as const;
 
   constructor() {
     effect(() => this.keepOrder()?.nativeElement.focus());

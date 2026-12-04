@@ -1,0 +1,67 @@
+@let pending = action();
+<dialog
+  #dialog
+  aria-labelledby="order-action-title"
+  aria-describedby="order-action-description"
+  (cancel)="dismiss($event)"
+>
+  <h2 id="order-action-title">
+    {{ pending.kind === 'cancel' ? 'Cancel order' : pending.transition.label }} #{{ order().id }}
+  </h2>
+  <div id="order-action-description">
+    @if (pending.kind === 'cancel') {
+      <p>
+        Cancelling this order returns its items to inventory. The order will be marked Cancelled.
+      </p>
+    } @else {
+      <p>
+        Change the order from {{ statusLabels[order().status] }} to
+        {{ statusLabels[pending.transition.status] }}.
+      </p>
+      @if (requiresPayment()) {
+        <dl class="payment">
+          <div>
+            <dt>{{ alreadyPaid() ? 'Order amount' : 'Amount to collect' }}</dt>
+            <dd>{{ order().totalAmount | gelPrice }}</dd>
+          </div>
+          <div>
+            <dt>Current payment status</dt>
+            <dd>{{ paymentLabels[order().paymentStatus] ?? 'Unknown' }}</dd>
+          </div>
+        </dl>
+        @if (alreadyPaid()) {
+          <p>
+            The order is already marked Paid. Confirm the previous payment to complete delivery.
+          </p>
+        }
+      } @else if (pending.transition.status === delivered && order().totalAmount === 0) {
+        <p>There is nothing to collect. Delivery completes the zero-value payment.</p>
+      }
+    }
+  </div>
+  @if (requiresPayment()) {
+    <label class="payment-check">
+      <input type="checkbox" [formControl]="paymentReceived" />
+      {{
+        alreadyPaid()
+          ? 'I confirm payment was previously received.'
+          : 'I confirm payment was received.'
+      }}
+    </label>
+  }
+  <div class="actions">
+    <button #back class="button button--secondary" type="button" (click)="dismiss()">
+      {{ pending.kind === 'cancel' ? 'Keep order' : 'Go back' }}
+    </button>
+    <button
+      class="button"
+      [class.button--secondary]="pending.kind === 'cancel'"
+      [class.danger]="pending.kind === 'cancel'"
+      [disabled]="requiresPayment() && paymentReceived.invalid"
+      type="button"
+      (click)="confirm()"
+    >
+      {{ pending.kind === 'cancel' ? 'Confirm cancellation' : 'Confirm change' }}
+    </button>
+  </div>
+</dialog>

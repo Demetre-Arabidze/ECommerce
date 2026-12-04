@@ -1,0 +1,139 @@
+<app-page-heading title="Orders" />
+
+<form class="panel" [formGroup]="form" (ngSubmit)="apply()" novalidate>
+  <div class="fields">
+    <label class="field">
+      Customer user ID
+      <input formControlName="userId" inputmode="numeric" />
+    </label>
+    <label class="field">
+      Order status
+      <select formControlName="status">
+        <option value="">All statuses</option>
+        @for (option of orderOptions; track option[0]) {
+          <option [value]="option[0]">{{ option[1] }}</option>
+        }
+      </select>
+    </label>
+    <label class="field">
+      Payment status
+      <select formControlName="paymentStatus">
+        <option value="">All statuses</option>
+        @for (option of paymentOptions; track option[0]) {
+          <option [value]="option[0]">{{ option[1] }}</option>
+        }
+      </select>
+    </label>
+    <label class="field">
+      From date
+      <input type="date" formControlName="fromDate" aria-describedby="order-date-note" />
+    </label>
+    <label class="field">
+      Through date
+      <input type="date" formControlName="toDate" aria-describedby="order-date-note" />
+    </label>
+  </div>
+  <p class="muted" id="order-date-note">
+    Dates use your browser time zone and include both selected days.
+  </p>
+  @if (error(); as message) {
+    <p class="invalid" role="alert">{{ message }}</p>
+  }
+  <div class="actions">
+    <button class="button" type="submit">Apply filters</button>
+    <button class="button button--secondary" type="button" (click)="clear()">Clear filters</button>
+  </div>
+</form>
+
+@let state = orders.state();
+@switch (state.status) {
+  @case ('loading') {
+    <app-content-state kind="loading" title="Loading orders…" />
+  }
+  @case ('error') {
+    <app-content-state
+      kind="error"
+      title="Orders could not be loaded."
+      [description]="state.error.message"
+    >
+      <button class="button button--secondary" type="button" (click)="orders.refresh()">
+        Try again
+      </button>
+    </app-content-state>
+  }
+  @case ('loaded') {
+    <p role="status">
+      {{ state.value.totalCount | number }} matching
+      {{ state.value.totalCount === 1 ? 'order' : 'orders' }}
+    </p>
+    @if (!state.value.items.length) {
+      <app-content-state
+        kind="empty"
+        [title]="
+          state.value.totalCount ? 'This page has no orders.' : 'No orders match these filters.'
+        "
+      >
+        @if (state.value.totalCount) {
+          <a class="button button--secondary" routerLink="/staff/orders" [queryParams]="page(1)"
+            >First page</a
+          >
+        }
+      </app-content-state>
+    } @else {
+      <ul class="order-list" aria-label="Matching orders">
+        @for (order of state.value.items; track order.id) {
+          <li class="panel order-row">
+            <div class="identity">
+              <h2>Order #{{ order.id }}</h2>
+              <time class="muted" [attr.datetime]="dateTime(order.createdAt)">{{
+                dateTime(order.createdAt) | date: 'medium'
+              }}</time>
+              <p class="muted">Customer #{{ order.userId }}</p>
+            </div>
+            <div class="order-payment">
+              <app-staff-order-status [status]="order.status" [payment]="order.paymentStatus" />
+              <p class="muted">{{ methods[order.paymentMethod] ?? 'Unknown payment method' }}</p>
+            </div>
+            <div class="amount">
+              <strong>{{ order.totalAmount | gelPrice }}</strong>
+              <p class="muted">
+                {{ order.totalItems | number }} {{ order.totalItems === 1 ? 'item' : 'items' }}
+              </p>
+            </div>
+            <a
+              class="button button--secondary"
+              [routerLink]="['/staff/orders', order.id]"
+              queryParamsHandling="preserve"
+              [attr.aria-label]="'View order ' + order.id"
+              >View details</a
+            >
+          </li>
+        }
+      </ul>
+      @if (state.value.totalPages > 1) {
+        <nav class="pagination" aria-label="Order pages">
+          @if (state.value.hasPreviousPage) {
+            <a
+              class="button button--secondary"
+              routerLink="/staff/orders"
+              [queryParams]="page(state.value.pageNumber - 1)"
+              >Previous</a
+            >
+          }
+          <span
+            >Page {{ state.value.pageNumber | number }} of
+            {{ state.value.totalPages | number }}</span
+          >
+          @if (state.value.hasNextPage) {
+            <a
+              class="button button--secondary"
+              routerLink="/staff/orders"
+              [queryParams]="page(state.value.pageNumber + 1)"
+              >Next</a
+            >
+          }
+        </nav>
+      }
+    }
+  }
+}

@@ -57,20 +57,7 @@
           <dd>{{ payment[order.paymentStatus] ?? 'Unknown' }}</dd>
         </div>
       </dl>
-      @if (order.status === orderStatus.Cancelled) {
-        <p class="cancelled">This order was cancelled.</p>
-      } @else if (order.status >= orderStatus.Pending && order.status <= orderStatus.Delivered) {
-        <ol class="progress" aria-label="Order progress">
-          @for (step of steps; track step) {
-            <li
-              [class.reached]="step <= order.status"
-              [attr.aria-current]="step === order.status ? 'step' : null"
-            >
-              {{ status[step] }}
-            </li>
-          }
-        </ol>
-      }
+      <app-order-progress [status]="order.status" />
       @if (canCancel(order)) {
         <div>
           <button
