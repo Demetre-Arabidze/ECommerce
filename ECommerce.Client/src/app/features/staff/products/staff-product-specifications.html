@@ -1,0 +1,104 @@
+<section class="panel" aria-labelledby="staff-specifications">
+  <div class="heading">
+    <h2 id="staff-specifications">Technical specifications</h2>
+    <button
+      type="button"
+      class="button button--secondary"
+      [disabled]="change.busy()"
+      (click)="reload()"
+    >
+      Reload specifications
+    </button>
+  </div>
+  <app-staff-feedback [feedback]="change.feedback()" />
+  @let state = specifications.state();
+  @switch (state.status) {
+    @case ('loading') {
+      <app-content-state kind="loading" title="Loading specifications…" />
+    }
+    @case ('error') {
+      <app-content-state
+        kind="error"
+        title="Specifications could not be loaded."
+        [description]="state.error.message"
+      />
+    }
+    @case ('loaded') {
+      @if (!state.value.length) {
+        <app-content-state kind="empty" title="No technical specifications yet." />
+      }
+      <ul class="entries" aria-label="Technical specifications">
+        @for (item of state.value; track item.id) {
+          <li class="entry specification">
+            <dl>
+              <dt>{{ item.name }}</dt>
+              <dd>{{ item.value }}</dd>
+            </dl>
+            <div class="actions">
+              <button
+                type="button"
+                class="button button--secondary"
+                [disabled]="change.blocked() || removing() !== null"
+                [attr.aria-label]="'Edit specification ' + item.name"
+                (click)="edit(item); specName.focus()"
+              >
+                Edit
+              </button>
+              <button
+                #removeBtn
+                type="button"
+                class="button button--secondary danger"
+                [disabled]="change.blocked()"
+                [attr.aria-expanded]="removing() === item.id"
+                [attr.aria-label]="'Remove specification ' + item.name"
+                (click)="removing.set(item.id)"
+              >
+                Remove
+              </button>
+            </div>
+            @if (removing() === item.id) {
+              <app-staff-confirm
+                message="Remove this technical specification?"
+                action="Confirm specification removal"
+                (confirmed)="remove(item.id)"
+                (cancelled)="removing.set(null); removeBtn.focus()"
+              />
+            }
+          </li>
+        }
+      </ul>
+      <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+        <fieldset [disabled]="change.blocked() || removing() !== null">
+          <legend class="visually-hidden">
+            {{ edited() === null ? 'Add a specification' : 'Edit specification' }}
+          </legend>
+          <div class="fields">
+            <label class="field"
+              >Specification name
+              <input #specName formControlName="name" maxlength="100" required />
+              @if (form.controls.name.touched && form.controls.name.invalid) {
+                <small class="invalid">Enter a name up to 100 characters.</small>
+              }
+            </label>
+            <label class="field"
+              >Value <textarea formControlName="value" rows="2" maxlength="500" required></textarea>
+              @if (form.controls.value.touched && form.controls.value.invalid) {
+                <small class="invalid">Enter a value up to 500 characters.</small>
+              }
+            </label>
+          </div>
+          <div class="actions">
+            <button class="button" type="submit">
+              {{ edited() === null ? 'Add specification' : 'Save specification' }}
+            </button>
+            @if (edited() !== null) {
+              <button class="button button--secondary" type="button" (click)="edit(null)">
+                Cancel edit
+              </button>
+            }
+          </div>
+        </fieldset>
+      </form>
+    }
+  }
+</section>

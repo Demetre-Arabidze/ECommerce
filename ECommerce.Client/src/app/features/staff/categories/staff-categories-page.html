@@ -1,0 +1,205 @@
+<header class="heading">
+  <app-page-heading title="Categories" />
+  <div class="actions">
+    <button
+      type="button"
+      class="button button--secondary"
+      [disabled]="change.busy()"
+      (click)="reload()"
+    >
+      Reload categories
+    </button>
+    <button
+      type="button"
+      class="button"
+      [disabled]="change.blocked() || categories.state().status !== 'loaded'"
+      (click)="open({ kind: 'create', parentId: null })"
+    >
+      <svg lucidePlus aria-hidden="true"></svg> New category
+    </button>
+  </div>
+</header>
+
+<app-staff-feedback [feedback]="change.feedback()" />
+@let state = categories.state();
+@switch (state.status) {
+  @case ('loading') {
+    <app-content-state kind="loading" title="Loading categories…" />
+  }
+  @case ('error') {
+    <app-content-state
+      kind="error"
+      title="Categories could not be loaded."
+      [description]="state.error.message"
+    >
+      <button type="button" class="button button--secondary" (click)="reload()">Try again</button>
+    </app-content-state>
+  }
+  @case ('loaded') {
+    @if (editor(); as editing) {
+      <section class="panel" aria-labelledby="category-editor">
+        <h2 id="category-editor">
+          {{ editing.kind === 'create' ? 'New category' : 'Edit category' }}
+        </h2>
+        @let entry = detail.state();
+        @if (editing.kind === 'edit' && entry.status === 'loading') {
+          <app-content-state kind="loading" title="Loading category…" />
+        } @else if (editing.kind === 'edit' && entry.status === 'error') {
+          <app-content-state
+            kind="error"
+            title="Category could not be loaded."
+            [description]="entry.error.message"
+          >
+            <button type="button" class="button button--secondary" (click)="detail.refresh()">
+              Try again
+            </button>
+          </app-content-state>
+        } @else {
+          <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+            <fieldset [disabled]="change.blocked()">
+              <legend class="visually-hidden">Category information</legend>
+              <div class="fields">
+                <label class="field"
+                  >Name <input #categoryName formControlName="name" maxlength="100" required />
+                  @if (form.controls.name.touched && form.controls.name.invalid) {
+                    <small class="invalid">Enter 2–100 characters.</small>
+                  }
+                </label>
+                <label class="field"
+                  >Parent category
+                  <select formControlName="parentId">
+                    <option [ngValue]="null">None — root category</option>
+                    @if (!parentAllowed(form.controls.parentId.value)) {
+                      <option [ngValue]="form.controls.parentId.value" disabled>
+                        Current parent is unavailable
+                      </option>
+                    }
+                    @for (parent of parents(); track parent.id) {
+                      <option [ngValue]="parent.id">{{ parent.name }} (#{{ parent.id }})</option>
+                    }
+                  </select>
+                  @if (
+                    form.controls.parentId.touched && !parentAllowed(form.controls.parentId.value)
+                  ) {
+                    <small class="invalid"
+                      >Choose a valid parent or make this a root category.</small
+                    >
+                  }
+                </label>
+                <label class="field wide"
+                  >Image URL
+                  <input
+                    type="url"
+                    formControlName="imageUrl"
+                    [maxlength]="urlLimit"
+                    placeholder="https://…"
+                  />
+                  @if (form.controls.imageUrl.touched && form.controls.imageUrl.invalid) {
+                    <small class="invalid"
+                      >Enter an HTTP or HTTPS image URL up to {{ urlLimit }} characters.</small
+                    >
+                  }
+                </label>
+                <label class="field wide"
+                  >Description
+                  <textarea formControlName="description" rows="3" maxlength="500"></textarea>
+                </label>
+              </div>
+              <div class="actions">
+                <button class="button" type="submit">
+                  {{ change.busy() ? 'Saving…' : 'Save category' }}
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        }
+        <div>
+          <button
+            type="button"
+            class="button button--secondary"
+            [disabled]="change.blocked()"
+            (click)="open(null)"
+          >
+            Cancel edit
+          </button>
+        </div>
+      </section>
+    } @else if (!state.value.length) {
+      <app-content-state
+        kind="empty"
+        title="No categories yet."
+        description="Create a root category to start the catalog hierarchy."
+      />
+    }
+
+    @if (hasDetached()) {
+      <p class="warning" role="status">
+        Some category relationships could not be placed under a root category.
+      </p>
+    }
+    @if (state.value.length) {
+      <ul class="categories" aria-label="Category hierarchy">
+        @for (row of rows(); track row.category.id) {
+          <li class="panel" [style.--depth]="row.depth">
+            <div>
+              <h2>{{ row.category.name }}</h2>
+              <p class="muted">
+                @if (row.category.parentId === null) {
+                  Root category
+                } @else if (row.parentName) {
+                  Parent: {{ row.parentName }}
+                } @else {
+                  Parent unavailable (#{{ row.category.parentId }})
+                }
+              </p>
+              @if (row.category.description) {
+                <p class="description">{{ row.category.description }}</p>
+              }
+            </div>
+            <div class="actions">
+              <button
+                type="button"
+                class="button button--secondary"
+                [disabled]="change.blocked()"
+                [attr.aria-label]="'Edit category ' + row.category.name"
+                (click)="open({ kind: 'edit', id: row.category.id })"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                class="button button--secondary"
+                [disabled]="change.blocked() || !rootConnectedIds().has(row.category.id)"
+                [attr.aria-label]="'Add subcategory to ' + row.category.name"
+                (click)="open({ kind: 'create', parentId: row.category.id })"
+              >
+                Add subcategory
+              </button>
+              @if (auth.hasAdministratorAccess()) {
+                <button
+                  #del
+                  type="button"
+                  class="button button--secondary danger"
+                  [disabled]="change.blocked()"
+                  [attr.aria-expanded]="removing() === row.category.id"
+                  [attr.aria-label]="'Delete category ' + row.category.name"
+                  (click)="open(null); removing.set(row.category.id)"
+                >
+                  Delete
+                </button>
+                @if (removing() === row.category.id) {
+                  <app-staff-confirm
+                    message="Delete this category? Categories with products or subcategories cannot be deleted."
+                    action="Confirm category deletion"
+                    (confirmed)="remove(row.category.id)"
+                    (cancelled)="removing.set(null); del.focus()"
+                  />
+                }
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  }
+}

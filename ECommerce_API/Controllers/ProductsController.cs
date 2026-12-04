@@ -31,6 +31,26 @@ namespace ECommerce_API.Controllers
             return Ok(product);
         }
 
+        [HttpGet("admin")]
+        [Authorize(Roles = "Admin,StoreManager")]
+        public async Task<IActionResult> GetStaffProducts([FromQuery] StaffProductQueryParameters parameters) =>
+            Ok(await _productService.GetStaffProductsAsync(parameters));
+
+        [HttpGet("admin/{id:int}")]
+        [Authorize(Roles = "Admin,StoreManager")]
+        public async Task<IActionResult> GetStaffProductById(int id) =>
+            Ok(await _productService.GetStaffProductByIdAsync(id));
+
+        [HttpGet("admin/{id:int}/images")]
+        [Authorize(Roles = "Admin,StoreManager")]
+        public async Task<IActionResult> GetStaffImages(int id) =>
+            Ok(await _productService.GetStaffImagesAsync(id));
+
+        [HttpGet("admin/{id:int}/specifications")]
+        [Authorize(Roles = "Admin,StoreManager")]
+        public async Task<IActionResult> GetStaffSpecifications(int id) =>
+            Ok(await _productService.GetStaffSpecificationsAsync(id));
+
         [HttpPost]
         [Authorize(Roles = "Admin,StoreManager")]
         public async Task<IActionResult> Create(

@@ -1,0 +1,164 @@
+<header class="dashboard-heading">
+  <app-page-heading title="Dashboard" />
+  @if (owner()) {
+    <button
+      type="button"
+      class="button button--secondary refresh"
+      [disabled]="state().loading"
+      (click)="refresh()"
+    >
+      <svg lucideRefreshCw aria-hidden="true"></svg> Refresh dashboard
+    </button>
+  }
+</header>
+
+@let snapshot = state();
+@if (snapshot.data; as data) {
+  @if (snapshot.loading) {
+    <p class="notice" role="status">Refreshing dashboard…</p>
+  } @else if (snapshot.error; as error) {
+    <div class="notice warning-notice" role="alert">
+      <strong>Refresh failed. The figures below may be out of date.</strong>
+      <p>{{ error.message }}</p>
+    </div>
+  }
+
+  <section class="totals" aria-labelledby="store-totals">
+    <h2 id="store-totals">Store totals</h2>
+    <div class="total-grid">
+      <app-dashboard-summary-card
+        label="Total paid sales"
+        [value]="data.totalPaidSales | gelPrice"
+        detail="Paid, non-cancelled orders"
+        tone="emphasis"
+      >
+        <svg lucideBanknote aria-hidden="true"></svg>
+      </app-dashboard-summary-card>
+      <app-dashboard-summary-card label="Total orders" [value]="data.totalOrders">
+        <svg lucideClipboardList aria-hidden="true"></svg>
+      </app-dashboard-summary-card>
+      <app-dashboard-summary-card
+        label="Total customers"
+        [value]="data.totalCustomers"
+        detail="Accounts with the Customer role"
+      >
+        <svg lucideUsersRound aria-hidden="true"></svg>
+      </app-dashboard-summary-card>
+      <app-dashboard-summary-card label="Total products" [value]="data.totalProducts">
+        <svg lucidePackage aria-hidden="true"></svg>
+      </app-dashboard-summary-card>
+    </div>
+  </section>
+
+  <div class="overview-grid">
+    <section class="panel" aria-labelledby="order-status-title">
+      <header class="section-heading">
+        <h2 id="order-status-title">Order status</h2>
+        <p>
+          {{ data.totalOrders === 0 ? 'No orders yet.' : 'Share of all orders by current status.' }}
+        </p>
+      </header>
+      <dl class="order-chart">
+        @for (entry of breakdown(); track entry.status) {
+          <div class="chart-row" [attr.data-tone]="entry.tone">
+            <dt>{{ entry.label }}</dt>
+            <dd>
+              <span class="track" aria-hidden="true"
+                ><span [style.width.%]="entry.width"></span
+              ></span>
+              <span class="count">{{ entry.count | number }}</span>
+            </dd>
+          </div>
+        }
+      </dl>
+    </section>
+
+    <section class="panel" aria-labelledby="products-title">
+      <header class="section-heading">
+        <h2 id="products-title">Product overview</h2>
+        <p>Catalog status and stock alerts.</p>
+      </header>
+      <dl class="product-status">
+        <div>
+          <dt>Active products</dt>
+          <dd>{{ data.activeProducts | number }}</dd>
+        </div>
+        <div>
+          <dt>Inactive products</dt>
+          <dd>{{ data.inactiveProducts | number }}</dd>
+        </div>
+      </dl>
+      <div class="stock-grid">
+        <app-dashboard-summary-card
+          label="Low stock"
+          [value]="data.lowStockProducts"
+          [tone]="data.lowStockProducts > 0 ? 'warning' : 'neutral'"
+        >
+          <svg lucideTriangleAlert aria-hidden="true"></svg>
+        </app-dashboard-summary-card>
+        <app-dashboard-summary-card
+          label="Out of stock"
+          [value]="data.outOfStockProducts"
+          [tone]="data.outOfStockProducts > 0 ? 'danger' : 'neutral'"
+        >
+          <svg lucidePackageMinus aria-hidden="true"></svg>
+        </app-dashboard-summary-card>
+      </div>
+      <p class="stock-note">
+        Stock alerts count active products. Low stock includes products with zero stock.
+      </p>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="low-stock-title">
+    <header class="list-heading">
+      <div class="section-heading">
+        <h2 id="low-stock-title">Low-stock products</h2>
+        <p>Active products at or below minimum stock. Up to 10, lowest stock first.</p>
+      </div>
+      <div class="inventory-link">
+        <a
+          class="button button--secondary"
+          routerLink="/staff/inventory"
+          aria-describedby="inventory-availability"
+          >View inventory</a
+        >
+        <span id="inventory-availability">Management tools arrive in Phase 9.3.</span>
+      </div>
+    </header>
+    @if (data.lowStockItems.length === 0) {
+      <app-content-state kind="empty" title="No low-stock products to display." />
+    } @else {
+      <ul class="stock-list" aria-label="Low-stock products preview">
+        @for (item of data.lowStockItems; track item.productId) {
+          <li>
+            <strong>{{ item.productName }}</strong>
+            <dl>
+              <div>
+                <dt>In stock</dt>
+                <dd>{{ item.stock | number }}</dd>
+              </div>
+              <div>
+                <dt>Minimum</dt>
+                <dd>{{ item.minimumStock | number }}</dd>
+              </div>
+            </dl>
+            <span class="stock-status" [class.out-of-stock]="item.isOutOfStock">
+              {{ item.isOutOfStock ? 'Out of stock' : 'Low stock' }}
+            </span>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+} @else if (snapshot.loading) {
+  <app-content-state kind="loading" title="Loading dashboard…" />
+} @else if (snapshot.error; as error) {
+  <app-content-state
+    kind="error"
+    title="Dashboard could not be loaded."
+    [description]="error.message"
+  >
+    <button type="button" class="button button--secondary" (click)="refresh()">Try again</button>
+  </app-content-state>
+}

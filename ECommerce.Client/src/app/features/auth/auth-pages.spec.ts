@@ -11,6 +11,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { jwtInterceptor } from '../../core/auth/jwt.interceptor';
 import { productPage } from '../catalog/product.fixtures';
 import { flushShopping } from '../shopping/shopping.fixtures';
+import { dashboardUrl, emptyDashboard } from '../staff/dashboard/dashboard.fixtures';
 
 const api = environment.apiBaseUrl;
 
@@ -137,6 +138,7 @@ describe('Nexora authentication pages', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(TestBed.inject(Router).url).toBe('/staff/dashboard');
+    http.expectOne({ method: 'GET', url: dashboardUrl }).flush(emptyDashboard);
   });
 
   it('enforces required names, Identity password rules and password confirmation', async () => {

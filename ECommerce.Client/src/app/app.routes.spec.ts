@@ -11,6 +11,7 @@ import { SESSION_KEY } from './core/auth/auth-session';
 import { jwtInterceptor } from './core/auth/jwt.interceptor';
 import { productPage } from './features/catalog/product.fixtures';
 import { flushShopping } from './features/shopping/shopping.fixtures';
+import { dashboardUrl, emptyDashboard } from './features/staff/dashboard/dashboard.fixtures';
 
 const categoriesUrl = environment.apiBaseUrl + '/categories';
 const productsUrl = environment.apiBaseUrl + '/products';
@@ -115,7 +116,7 @@ describe('Nexora routes', () => {
     expect(focusMenu).toHaveBeenCalledOnce();
   });
 
-  it('opens staff placeholders without fetching protected or public API resources', async () => {
+  it('opens the dashboard by default and keeps other staff placeholders free of API requests', async () => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(authFixture(['StoreManager'])));
     const harness = await RouterTestingHarness.create('/staff');
     const shell = harness.routeNativeElement!;
@@ -124,6 +125,7 @@ describe('Nexora routes', () => {
     expect(shell.querySelector('#staff-navigation [aria-current=page]')?.textContent).toContain(
       'Dashboard',
     );
+    http.expectOne({ method: 'GET', url: dashboardUrl }).flush(emptyDashboard);
 
     await harness.navigateByUrl('/staff/inventory');
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Inventory');
@@ -166,6 +168,7 @@ describe('Nexora routes', () => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(authFixture(['Admin', 'Customer'])));
     const harness = await RouterTestingHarness.create('/register');
     expect(TestBed.inject(Router).url).toBe('/staff/dashboard');
+    http.expectOne({ method: 'GET', url: dashboardUrl }).flush(emptyDashboard);
     await harness.navigateByUrl('/orders');
     http.expectOne(categoriesUrl).flush([]);
     flushShopping(http);

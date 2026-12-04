@@ -1,0 +1,14 @@
+@use '../management';
+
+@include management.frame;
+@include management.fields;
+
+.product-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+}
+
+dd {
+  font-weight: 650;
+}

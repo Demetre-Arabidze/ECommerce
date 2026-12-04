@@ -8,15 +8,63 @@ export const staffRoutes: Routes = [
     component: StaffLayout,
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
-      ...staffNavigation.map(({ path, name, message }) => ({
-        path,
-        title: name + ' | Nexora Staff',
-        data: { heading: name, message },
+      {
+        path: 'dashboard',
+        title: 'Dashboard | Nexora Staff',
         loadComponent: () =>
-          import('../../features/availability/availability-page').then(
-            (page) => page.AvailabilityPage,
+          import('../../features/staff/dashboard/dashboard-page').then(
+            (page) => page.DashboardPage,
           ),
-      })),
+      },
+      {
+        path: 'products',
+        title: 'Products | Nexora Staff',
+        loadComponent: () =>
+          import('../../features/staff/products/staff-product-list').then(
+            (page) => page.StaffProductList,
+          ),
+      },
+      {
+        path: 'products/new',
+        title: 'New product | Nexora Staff',
+        data: { creating: true },
+        loadComponent: () =>
+          import('../../features/staff/products/staff-product-editor').then(
+            (page) => page.StaffProductEditor,
+          ),
+      },
+      {
+        path: 'products/:id/edit',
+        title: 'Edit product | Nexora Staff',
+        loadComponent: () =>
+          import('../../features/staff/products/staff-product-editor').then(
+            (page) => page.StaffProductEditor,
+          ),
+      },
+      {
+        path: 'categories',
+        title: 'Categories | Nexora Staff',
+        loadComponent: () =>
+          import('../../features/staff/categories/staff-categories-page').then(
+            (page) => page.StaffCategoriesPage,
+          ),
+      },
+      ...staffNavigation
+        .filter(
+          (section) =>
+            section.path !== 'dashboard' &&
+            section.path !== 'products' &&
+            section.path !== 'categories',
+        )
+        .map(({ path, name, message }) => ({
+          path,
+          title: name + ' | Nexora Staff',
+          data: { heading: name, message },
+          loadComponent: () =>
+            import('../../features/availability/availability-page').then(
+              (page) => page.AvailabilityPage,
+            ),
+        })),
       {
         path: '**',
         title: 'Page not found | Nexora Staff',

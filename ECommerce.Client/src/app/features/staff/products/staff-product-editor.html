@@ -1,0 +1,206 @@
+@let current = product.state();
+@let item = current.status === 'loaded' ? current.value : null;
+@let categoryState = categories.state();
+@let feedback = change.feedback();
+<header class="heading">
+  <app-page-heading [title]="creating ? 'New product' : 'Edit product'" />
+  <a class="button button--secondary" routerLink="/staff/products">Back to products</a>
+</header>
+
+<app-staff-feedback [feedback]="feedback" />
+@if (feedback?.status === 'error' && feedback?.uncertain && !creating) {
+  <div>
+    <button type="button" class="button button--secondary" (click)="recheck()">
+      Reload product
+    </button>
+  </div>
+}
+@if (!creating && id() === null) {
+  <app-content-state kind="error" title="Invalid product ID." />
+} @else if (!creating && current.status === 'loading') {
+  <app-content-state kind="loading" title="Loading product…" />
+} @else if (!creating && current.status === 'error') {
+  <app-content-state
+    kind="error"
+    [title]="current.error.status === 404 ? 'Product not found.' : 'Product could not be loaded.'"
+    [description]="current.error.message"
+  >
+    @if (current.error.status !== 404) {
+      <button type="button" class="button button--secondary" (click)="product.refresh()">
+        Try again
+      </button>
+    }
+  </app-content-state>
+} @else if (user() && (creating || item)) {
+  <section class="panel" aria-labelledby="general-title">
+    <div class="heading">
+      <h2 id="general-title">General information</h2>
+      @if (item) {
+        <span class="badge" [class.active]="item.status === status.Active">{{
+          item.status === status.Active ? 'Active' : 'Inactive'
+        }}</span>
+      }
+    </div>
+    @if (item) {
+      <dl class="product-facts">
+        <div>
+          <dt>Current stock</dt>
+          <dd>{{ item.stock }}</dd>
+        </div>
+        @if (item.pricing.hasDiscount) {
+          <div>
+            <dt>Current customer price</dt>
+            <dd>{{ item.pricing.finalPrice | gelPrice }}</dd>
+          </div>
+        }
+      </dl>
+    } @else {
+      <p class="muted">
+        Products start active with zero stock. Add images and specifications after saving.
+      </p>
+    }
+    @if (categoryState.status === 'loading') {
+      <p role="status">Loading categories…</p>
+    }
+    @if (categoryState.status === 'error') {
+      <app-content-state
+        kind="error"
+        title="Categories could not be loaded."
+        [description]="categoryState.error.message"
+      >
+        <button type="button" class="button button--secondary" (click)="categories.refresh()">
+          Retry categories
+        </button>
+      </app-content-state>
+    }
+    @if (categoryState.status === 'loaded' && !categoryState.value.length) {
+      <p><a routerLink="/staff/categories">Create a category</a> before saving a product.</p>
+    }
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <fieldset
+        [disabled]="
+          change.blocked() ||
+          !!confirmation() ||
+          categoryState.status !== 'loaded' ||
+          !categoryState.value.length
+        "
+      >
+        <legend class="visually-hidden">General product fields</legend>
+        <div class="fields">
+          <label class="field"
+            >Name
+            <input
+              formControlName="name"
+              maxlength="150"
+              required
+              [attr.aria-invalid]="form.controls.name.touched && form.controls.name.invalid"
+            />
+            @if (form.controls.name.touched && form.controls.name.invalid) {
+              <small class="invalid">Enter 2–150 characters.</small>
+            }
+          </label>
+          <label class="field">Brand <input formControlName="brand" maxlength="100" /></label>
+          <label class="field"
+            >Category
+            <select formControlName="categoryId" required>
+              <option [ngValue]="null">Select a category</option>
+              @if (categoryState.status === 'loaded') {
+                @for (category of categoryState.value; track category.id) {
+                  <option [ngValue]="category.id">{{ category.name }}</option>
+                }
+              }
+            </select>
+            @if (
+              form.controls.categoryId.touched &&
+              (form.controls.categoryId.invalid ||
+                unavailableCategory(form.controls.categoryId.value))
+            ) {
+              <small class="invalid">Select an available category.</small>
+            }
+          </label>
+          <label class="field"
+            >Original price (GEL)
+            <input
+              type="number"
+              formControlName="price"
+              min="0.01"
+              max="999999999.99"
+              step="0.01"
+              required
+            />
+            @if (form.controls.price.touched && form.controls.price.invalid) {
+              <small class="invalid"
+                >Enter 0.01–999,999,999.99 with at most two decimal places.</small
+              >
+            }
+          </label>
+          <label class="field"
+            >Minimum stock
+            <input
+              type="number"
+              formControlName="minimumStock"
+              min="0"
+              max="2147483647"
+              step="1"
+              required
+            />
+            @if (form.controls.minimumStock.touched && form.controls.minimumStock.invalid) {
+              <small class="invalid">Enter a whole number from 0 to 2,147,483,647.</small>
+            }
+          </label>
+          @if (!creating) {
+            <label class="field"
+              >Status
+              <select formControlName="status">
+                <option [ngValue]="status.Active">Active</option>
+                <option [ngValue]="status.Inactive">Inactive</option>
+              </select></label
+            >
+          }
+          <label class="field wide"
+            >Description
+            <textarea formControlName="description" rows="4" maxlength="2000"></textarea>
+          </label>
+        </div>
+        <div class="actions">
+          <button class="button" type="submit">
+            {{ change.busy() ? 'Saving…' : creating ? 'Create product' : 'Save changes' }}
+          </button>
+          @if (item?.status === status.Active && auth.hasAdministratorAccess()) {
+            <button
+              type="button"
+              class="button button--secondary danger"
+              (click)="confirmation.set('delete')"
+            >
+              Soft-delete product
+            </button>
+          }
+        </div>
+      </fieldset>
+    </form>
+    @switch (confirmation()) {
+      @case ('deactivate') {
+        <app-staff-confirm
+          message="Deactivate this product? It will be hidden from the storefront."
+          action="Confirm deactivation"
+          (confirmed)="save(true)"
+          (cancelled)="cancelConfirmation()"
+        />
+      }
+      @case ('delete') {
+        <app-staff-confirm
+          message="Soft-delete this product? It becomes inactive and can be reactivated by staff."
+          action="Confirm soft deletion"
+          (confirmed)="softDelete()"
+          (cancelled)="cancelConfirmation()"
+        />
+      }
+    }
+  </section>
+  @if (item) {
+    @for (productId of [item.id]; track productId) {
+      <app-staff-product-images [productId]="productId" />
+      <app-staff-product-specifications [productId]="productId" />
+    }
+  }
+}

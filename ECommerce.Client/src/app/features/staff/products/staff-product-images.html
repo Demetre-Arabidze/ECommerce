@@ -1,0 +1,130 @@
+<section class="panel" aria-labelledby="staff-images">
+  <div class="heading">
+    <h2 id="staff-images">Product images</h2>
+    <button
+      type="button"
+      class="button button--secondary"
+      [disabled]="change.busy()"
+      (click)="reload()"
+    >
+      Reload images
+    </button>
+  </div>
+  <app-staff-feedback [feedback]="change.feedback()" />
+  @let state = images.state();
+  @switch (state.status) {
+    @case ('loading') {
+      <app-content-state kind="loading" title="Loading images…" />
+    }
+    @case ('error') {
+      <app-content-state
+        kind="error"
+        title="Images could not be loaded."
+        [description]="state.error.message"
+      />
+    }
+    @case ('loaded') {
+      @if (!state.value.length) {
+        <app-content-state kind="empty" title="No product images yet." />
+      }
+      <ul class="media-grid" aria-label="Product images">
+        @for (image of state.value; track image.id) {
+          <li class="entry">
+            <app-product-image
+              [src]="image.imageUrl"
+              [alt]="'Product image, display order ' + image.displayOrder"
+            />
+            <div class="entry-body">
+              @if (image.isPrimary) {
+                <span class="badge active">Primary</span>
+              }
+              <p class="muted">Display order {{ image.displayOrder }}</p>
+              <div class="actions">
+                @if (!image.isPrimary) {
+                  <button
+                    type="button"
+                    class="button button--secondary"
+                    [disabled]="change.blocked() || removing() !== null"
+                    [attr.aria-label]="'Set image ' + image.id + ' as primary'"
+                    (click)="setPrimary(image.id)"
+                  >
+                    Set as primary
+                  </button>
+                }
+                <button
+                  #removeBtn
+                  type="button"
+                  class="button button--secondary danger"
+                  [disabled]="change.blocked()"
+                  [attr.aria-expanded]="removing() === image.id"
+                  [attr.aria-label]="'Remove image ' + image.id"
+                  (click)="removing.set(image.id)"
+                >
+                  Remove
+                </button>
+              </div>
+              @if (removing() === image.id) {
+                <app-staff-confirm
+                  message="Remove this product image?"
+                  action="Confirm image removal"
+                  (confirmed)="remove(image.id)"
+                  (cancelled)="removing.set(null); removeBtn.focus()"
+                />
+              }
+            </div>
+          </li>
+        }
+      </ul>
+      <form [formGroup]="form" (ngSubmit)="add()" novalidate>
+        <fieldset [disabled]="change.blocked() || removing() !== null">
+          <legend class="visually-hidden">Add an image by URL</legend>
+          <div class="fields">
+            <label class="field"
+              >Image URL
+              <input
+                type="url"
+                formControlName="imageUrl"
+                [maxlength]="urlLimit"
+                placeholder="https://…"
+                required
+                (input)="preview.set(null)"
+              />
+              @if (form.controls.imageUrl.touched && form.controls.imageUrl.invalid) {
+                <small class="invalid"
+                  >Enter an HTTP or HTTPS image URL up to {{ urlLimit }} characters.</small
+                >
+              }
+            </label>
+            <label class="field"
+              >Display order
+              <input
+                type="number"
+                formControlName="displayOrder"
+                min="0"
+                max="2147483647"
+                step="1"
+                required
+              />
+              @if (form.controls.displayOrder.touched && form.controls.displayOrder.invalid) {
+                <small class="invalid">Enter a whole number from 0 to 2,147,483,647.</small>
+              }
+            </label>
+          </div>
+          <div class="actions">
+            <button class="button" type="submit">Add image</button>
+            <button class="button button--secondary" type="button" (click)="showPreview()">
+              Preview image
+            </button>
+          </div>
+          @if (preview(); as source) {
+            <app-product-image
+              class="preview"
+              [src]="source"
+              alt="Preview of the entered image URL"
+            />
+          }
+        </fieldset>
+      </form>
+    }
+  }
+</section>

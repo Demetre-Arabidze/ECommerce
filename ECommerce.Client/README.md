@@ -12,7 +12,7 @@ npm ci
 npm start
 ```
 
-Open [the storefront](http://localhost:4200), [the staff layout](http://localhost:4200/staff), or [the development API check](http://localhost:4200/dev/api-check). Product search opens the catalog. Cart and wishlist require the Customer role. The staff routes require Admin or StoreManager. The current staff pages are placeholders and make no administrative API requests.
+Open [the storefront](http://localhost:4200), [the staff dashboard](http://localhost:4200/staff), or [the development API check](http://localhost:4200/dev/api-check). Product search opens the catalog. Cart and wishlist require the Customer role. Staff routes require Admin or StoreManager. The dashboard, products, and categories are connected to the API.
 
 From the repository root in a second terminal, start the backend with `dotnet run --project ECommerce_API --launch-profile https`. If the browser does not trust the local development certificate, run `dotnet dev-certs https --trust` and verify that [the categories endpoint](https://localhost:7069/api/categories) opens directly. The storefront and diagnostic page use this endpoint. Start Angular on `localhost:4200` to match the backend's development CORS policy.
 
@@ -75,6 +75,24 @@ Open [Your account](http://localhost:4200/account) from the storefront or staff 
 1. Sign in with an authorized test account. Open Personal information and cancel an edit, then save an approved name change. Check the updated name in the header. For a staff account, also check the staff header.
 2. In Security, check the validation and visibility controls. Change the password only on a test account approved for that write. Verify the success message, empty password fields, and existing session. The API does not issue a replacement token or revoke previously issued JWTs when changing a password.
 3. As a Customer, add and edit an address using approved test data, set a different default, then cancel and confirm a deletion. Check the default returned by the server and open checkout from a non-empty cart. Checkout should select the current default. Historical order addresses stay as saved at purchase.
+
+## Staff dashboard
+
+Sign in to an authorized Admin or StoreManager account and open [the dashboard](http://localhost:4200/staff/dashboard). Check the store totals, order status counts, inventory alerts, and Refresh dashboard. For a read-only failure check, make the API temporarily unavailable after a successful load and try refreshing. The last successful summary should remain visible with an out-of-date warning.
+
+Paid sales sum paid, non-cancelled orders. Customer totals count users assigned the Customer role. Stock alerts count active products. Low stock means stock at or below the product minimum, so it includes zero-stock products. The preview displays up to 10 rows by stock then product ID. The inventory link opens the Phase 9.3 placeholder.
+
+## Staff products and categories
+
+Restart the API with the Phase 9.2 build. Admin and StoreManager can use `GET /api/products/admin`, `GET /api/products/admin/{id}`, and the staff detail `/images` and `/specifications` reads. The public catalog continues to show active products.
+
+1. Sign in as an authorized staff user and open [Products](http://localhost:4200/staff/products). Verify filtering and pagination, then open an inactive product. Check its original price, stock, images, and specifications.
+2. With approved test data, create a product and confirm it starts active with zero stock. Add an HTTP or HTTPS image by URL, set it as primary, and add or edit a specification. Confirm a deactivation, then reactivate the product. Only Admin sees the separate soft-delete action, which leaves the product inactive and retrievable by staff.
+3. Open [Categories](http://localhost:4200/staff/categories). Create a root and a subcategory using approved test data. Edit the parent and check that the edited category and its descendants are excluded from the parent options. With an authorized Admin, check deletion confirmation and server conflicts for categories containing products or subcategories. Return to the storefront to see its fresh category list.
+
+The forms use the existing SQL limits of 150 characters for product names and 500 characters for image URLs, even though their request DTOs allow more. A blank product description is sent as an empty string because the SQL column is required. Product image display order can be set at creation. The existing API supports primary-image selection and removal.
+
+Run the staff integration verification from the repository root with `dotnet run --project tests/ECommerce.StaffCatalog.Verification -c Release`. It requires SQL Server LocalDB and uses a randomly named disposable database with fixture authentication.
 
 ## Build and test
 

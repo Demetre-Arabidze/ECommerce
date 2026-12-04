@@ -44,6 +44,23 @@ namespace ECommerce.Application.Services
 
         public async Task<PagedResult<ProductDto>> GetAllAsync(ProductQueryParameters parameters)
         {
+            ValidateQuery(parameters);
+            return await MapProductPageAsync(await _productRepository.GetActiveProductsAsync(parameters));
+        }
+
+        public async Task<PagedResult<ProductDto>> GetStaffProductsAsync(StaffProductQueryParameters parameters)
+        {
+            ValidateQuery(parameters);
+            if (parameters.Status is { } status && !Enum.IsDefined(status))
+            {
+                throw new BadRequestException("Invalid product status.");
+            }
+
+            return await MapProductPageAsync(await _productRepository.GetStaffProductsAsync(parameters));
+        }
+
+        private static void ValidateQuery(ProductQueryParameters parameters)
+        {
             // VALIDATE PAGINATION
             if (parameters.PageNumber < 1)
             {
@@ -86,10 +103,10 @@ namespace ECommerce.Application.Services
                 throw new BadRequestException("Invalid sorting option.");
             }
 
-            // GET PRODUCTS
-            var result = await _productRepository
-                .GetActiveProductsAsync(parameters);
+        }
 
+        private async Task<PagedResult<ProductDto>> MapProductPageAsync(PagedResult<Product> result)
+        {
             var prices = await _pricingService
                 .GetPricesAsync(result.Items);
 
@@ -134,6 +151,13 @@ namespace ECommerce.Application.Services
                 throw new NotFoundException("Product not found.");
             }
 
+            return await MapProductAsync(product);
+        }
+
+        public async Task<ProductDto> GetStaffProductByIdAsync(int id)
+        {
+            var product = await _productRepository.GetReadOnlyByIdAsync(id)
+                ?? throw new NotFoundException("Product not found.");
             return await MapProductAsync(product);
         }
 
@@ -289,9 +313,18 @@ namespace ECommerce.Application.Services
             }
         }
 
-        public async Task<IEnumerable<ProductImageDto>> GetImagesAsync(int productId)
+        public Task<IEnumerable<ProductImageDto>> GetImagesAsync(int productId) =>
+            ReadImagesAsync(productId, staff: false);
+
+        public Task<IEnumerable<ProductImageDto>> GetStaffImagesAsync(int productId) =>
+            ReadImagesAsync(productId, staff: true);
+
+        private async Task<IEnumerable<ProductImageDto>> ReadImagesAsync(int productId, bool staff)
         {
-            await ValidateVisibleProductAsync(productId);
+            if (staff)
+                await ValidateProductExistsAsync(productId);
+            else
+                await ValidateVisibleProductAsync(productId);
 
             var images = await _productRepository.GetImagesAsync(productId);
 
@@ -380,9 +413,18 @@ namespace ECommerce.Application.Services
             await _unitOfWork.SaveChangesAsync();
         }
 
-        public async Task<IEnumerable<ProductSpecificationDto>> GetSpecificationsAsync(int productId)
+        public Task<IEnumerable<ProductSpecificationDto>> GetSpecificationsAsync(int productId) =>
+            ReadSpecificationsAsync(productId, staff: false);
+
+        public Task<IEnumerable<ProductSpecificationDto>> GetStaffSpecificationsAsync(int productId) =>
+            ReadSpecificationsAsync(productId, staff: true);
+
+        private async Task<IEnumerable<ProductSpecificationDto>> ReadSpecificationsAsync(int productId, bool staff)
         {
-            await ValidateVisibleProductAsync(productId);
+            if (staff)
+                await ValidateProductExistsAsync(productId);
+            else
+                await ValidateVisibleProductAsync(productId);
 
             var specifications = await _productRepository
                 .GetSpecificationsAsync(productId);

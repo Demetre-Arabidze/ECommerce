@@ -1,0 +1,50 @@
+@use '../management';
+
+@include management.frame;
+@include management.fields;
+
+.product-list {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.product {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.product h2 {
+  font-size: 1rem;
+}
+.product app-product-image {
+  border-radius: var(--radius-control);
+  --product-image-ratio: 1;
+  --product-image-symbol-size: 2.5rem;
+  --product-image-placeholder-padding: var(--space-1);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  font-size: var(--font-size-small);
+}
+
+.facts dd {
+  font-weight: 650;
+}
+.pagination {
+  justify-content: center;
+}
+
+@media (min-width: 66rem) {
+  li.panel {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}

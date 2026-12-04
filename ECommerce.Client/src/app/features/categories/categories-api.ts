@@ -11,6 +11,8 @@ export interface CategoryDto {
   readonly parentId: number | null;
 }
 
+export type SaveCategoryDto = Omit<CategoryDto, 'id'>;
+
 @Injectable({ providedIn: 'root' })
 export class CategoriesApi {
   private readonly http = inject(HttpClient);
@@ -18,5 +20,21 @@ export class CategoriesApi {
 
   getAll(): Observable<readonly CategoryDto[]> {
     return this.http.get<readonly CategoryDto[]>(this.endpoint);
+  }
+
+  getById(id: number) {
+    return this.http.get<CategoryDto>(this.endpoint + '/' + id);
+  }
+
+  create(request: SaveCategoryDto) {
+    return this.http.post<CategoryDto>(this.endpoint, request);
+  }
+
+  update(id: number, request: SaveCategoryDto) {
+    return this.http.put<CategoryDto>(this.endpoint + '/' + id, request);
+  }
+
+  remove(id: number) {
+    return this.http.delete<void>(this.endpoint + '/' + id);
   }
 }

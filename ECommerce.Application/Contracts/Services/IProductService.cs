@@ -9,6 +9,14 @@ namespace ECommerce.Application.Contracts.Services
 
         Task<ProductDto> GetByIdAsync(int id);
 
+        Task<PagedResult<ProductDto>> GetStaffProductsAsync(StaffProductQueryParameters parameters);
+
+        Task<ProductDto> GetStaffProductByIdAsync(int id);
+
+        Task<IEnumerable<ProductImageDto>> GetStaffImagesAsync(int productId);
+
+        Task<IEnumerable<ProductSpecificationDto>> GetStaffSpecificationsAsync(int productId);
+
         Task<ProductDto> CreateAsync(CreateProductDto request);
 
         Task<ProductDto> UpdateAsync(int id,UpdateProductDto request);

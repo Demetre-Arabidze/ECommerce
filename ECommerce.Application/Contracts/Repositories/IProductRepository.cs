@@ -8,6 +8,8 @@ namespace ECommerce.Application.Contracts.Repositories
     {
         Task<PagedResult<Product>> GetActiveProductsAsync(ProductQueryParameters parameters);
 
+        Task<PagedResult<Product>> GetStaffProductsAsync(StaffProductQueryParameters parameters);
+
         Task<Product?> GetWithCategoryByIdAsync(int id);
 
         Task<Product?> GetReadOnlyByIdAsync(int id);

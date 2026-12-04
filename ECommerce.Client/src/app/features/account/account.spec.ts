@@ -12,6 +12,7 @@ import { jwtInterceptor } from '../../core/auth/jwt.interceptor';
 import { AddressDto } from '../addresses/address.models';
 import { productPage } from '../catalog/product.fixtures';
 import { cartResponse, cartUrl, flushShopping, wishlistUrl } from '../shopping/shopping.fixtures';
+import { dashboardUrl, emptyDashboard } from '../staff/dashboard/dashboard.fixtures';
 
 const api = environment.apiBaseUrl;
 const profileUrl = api + '/users/me';
@@ -178,6 +179,7 @@ describe('Customer account area', () => {
     http.expectNone(wishlistUrl);
     http.expectNone(profileUrl);
     await harness.navigateByUrl('/staff/dashboard');
+    http.expectOne({ method: 'GET', url: dashboardUrl }).flush(emptyDashboard);
     expect(harness.routeNativeElement?.querySelector('.staff-name')?.textContent?.trim()).toBe(
       'Updated',
     );

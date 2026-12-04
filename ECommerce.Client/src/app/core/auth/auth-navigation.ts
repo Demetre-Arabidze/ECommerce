@@ -37,7 +37,11 @@ function accessFor(url: string): Access | null {
   ) {
     return 'customer';
   }
-  if (path === '/staff' || staffPaths.some((item) => path === '/staff/' + item)) {
+  if (
+    path === '/staff' ||
+    staffPaths.some((item) => path === '/staff/' + item) ||
+    /^\/staff\/products\/(?:new|\d+\/edit)$/.test(path)
+  ) {
     return 'staff';
   }
   return null;

@@ -16,12 +16,20 @@ namespace ECommerce.Infrastructure.Repositories
         }
 
 
-        public async Task<PagedResult<Product>> GetActiveProductsAsync(
-            ProductQueryParameters parameters)
+        public Task<PagedResult<Product>> GetActiveProductsAsync(ProductQueryParameters parameters) =>
+            GetProductsAsync(parameters, ProductStatus.Active);
+
+        public Task<PagedResult<Product>> GetStaffProductsAsync(StaffProductQueryParameters parameters) =>
+            GetProductsAsync(parameters, parameters.Status);
+
+        private async Task<PagedResult<Product>> GetProductsAsync(
+            ProductQueryParameters parameters, ProductStatus? status)
         {
-            var query = _context.Products
-                .AsNoTracking()
-                .Where(p => p.Status == ProductStatus.Active);
+            var query = _context.Products.AsNoTracking();
+            if (status.HasValue)
+            {
+                query = query.Where(p => p.Status == status.Value);
+            }
 
             // SEARCH
             if (!string.IsNullOrWhiteSpace(parameters.Search))
