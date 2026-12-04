@@ -1,0 +1,293 @@
+@let state = detail.state();
+@let values = draft();
+@let categoryState = categories.state();
+
+<header class="heading">
+  <app-page-heading [title]="creating ? 'New discount' : 'Edit discount'" />
+  <a class="button button--secondary" routerLink="/staff/discounts">Back to discounts</a>
+</header>
+
+<app-staff-feedback [feedback]="write.feedback()" />
+@if (savedNotice()) {
+  <p class="notice saved" role="status">Discount saved.</p>
+}
+@if (review(); as check) {
+  <section class="notice" aria-labelledby="discount-review-title">
+    <h2 id="discount-review-title">Review the saved discount</h2>
+    <p role="status">{{ check.message }}</p>
+    @if (check.createdName) {
+      @let recovery = creationCheck.state();
+      @if (recovery.status === 'loading') {
+        <p role="status">Checking the current list…</p>
+      } @else if (recovery.status === 'error') {
+        <p role="alert">{{ recovery.error.message }}</p>
+        <button class="button button--secondary" type="button" (click)="creationCheck.refresh()">
+          Check again
+        </button>
+      } @else if (recovery.status === 'loaded') {
+        @if (possibleCreations().length) {
+          <ul aria-label="Discounts with the same name">
+            @for (match of possibleCreations(); track match.id) {
+              <li>
+                <a [routerLink]="['/staff/discounts', match.id, 'edit']"
+                  >{{ match.name }} #{{ match.id }}</a
+                >
+                · {{ dateTime(match.createdAt) | date: 'medium' }}
+              </li>
+            }
+          </ul>
+        } @else {
+          <p>The current list contains no discount with this name.</p>
+        }
+      }
+    }
+    <div class="actions">
+      <button
+        class="button button--secondary"
+        type="button"
+        [disabled]="!canResume() || write.busy()"
+        (click)="acknowledge()"
+      >
+        {{ creating ? 'Return to draft' : 'Acknowledge update' }}
+      </button>
+      <a routerLink="/staff/discounts">View discounts</a>
+    </div>
+  </section>
+}
+
+@if (!creating && id() === null) {
+  <app-content-state kind="error" title="Invalid discount ID." />
+} @else if (!creating && state.status === 'loading') {
+  <app-content-state kind="loading" title="Loading discount…" />
+} @else if (!creating && state.status === 'error') {
+  <app-content-state
+    kind="error"
+    [title]="state.error.status === 404 ? 'Discount not found.' : 'Discount could not be loaded.'"
+    [description]="state.error.message"
+  >
+    <button class="button button--secondary" type="button" (click)="detail.refresh()">
+      Try again
+    </button>
+  </app-content-state>
+} @else if (creating || state.status === 'loaded') {
+  <div class="editor-layout">
+    <section class="panel" aria-labelledby="discount-form-title">
+      <div class="heading">
+        <h2 id="discount-form-title" #formHeading tabindex="-1">Promotion details</h2>
+        @if (effective(); as status) {
+          <app-promotion-badge [status]="status" />
+        }
+      </div>
+      <form [formGroup]="form" (ngSubmit)="prepare(saveButton)" novalidate>
+        <fieldset [disabled]="blocked()">
+          <legend class="visually-hidden">Promotion settings</legend>
+          <div class="fields">
+            <label class="field wide">
+              Name
+              <input formControlName="name" maxlength="150" required />
+              @if (form.controls.name.touched && form.controls.name.invalid) {
+                <small class="invalid">Enter a name up to 150 characters.</small>
+              }
+            </label>
+            <label class="field wide">
+              Description
+              <textarea formControlName="description" maxlength="500" rows="3"></textarea>
+            </label>
+            <label class="field">
+              Discount type
+              <select formControlName="type">
+                <option [ngValue]="type.Percentage">Percentage</option>
+                <option [ngValue]="type.FixedAmount">Fixed amount</option>
+              </select>
+            </label>
+            <label class="field">
+              {{ values.type === type.Percentage ? 'Discount (%)' : 'Discount per unit (GEL)' }}
+              <input
+                formControlName="value"
+                inputmode="decimal"
+                maxlength="19"
+                aria-describedby="discount-value-hint"
+                required
+              />
+              <small
+                id="discount-value-hint"
+                [class.invalid]="
+                  (validationShown() || form.controls.value.touched) && !validValue()
+                "
+              >
+                {{
+                  values.type === type.Percentage
+                    ? 'Greater than zero, up to 100%, with up to two decimal places.'
+                    : 'A positive GEL amount with up to 16 digits before and two after the decimal point.'
+                }}
+              </small>
+            </label>
+          </div>
+
+          <div class="section">
+            <h3>Target</h3>
+            <label class="field">
+              Applies to
+              <select formControlName="target" (change)="clearTarget()">
+                <option value="store">Entire store</option>
+                <option value="category">Specific category</option>
+                <option value="product">Specific product</option>
+              </select>
+            </label>
+            @if (values.target === 'category') {
+              <label class="field">
+                Category
+                <select formControlName="categoryId" aria-required="true">
+                  <option [ngValue]="null">Choose a category</option>
+                  @for (row of categoryOptions(); track row.category.id) {
+                    <option [ngValue]="row.category.id">
+                      {{ row.category.name }}{{ row.parentName ? ' — ' + row.parentName : '' }}
+                    </option>
+                  }
+                  @if (values.categoryId; as id) {
+                    @if (missingCategory(id)) {
+                      <option [ngValue]="id">{{ categoryName(id) }}</option>
+                    }
+                  }
+                </select>
+              </label>
+              <p class="muted">Applies to products assigned directly to this category.</p>
+              @if (categoryState.status === 'loading') {
+                <p role="status">Loading categories…</p>
+              }
+              @if (categoryState.status === 'error') {
+                <div class="actions">
+                  <p role="alert">Category options could not be loaded.</p>
+                  <button
+                    class="button button--secondary"
+                    type="button"
+                    (click)="categories.refresh()"
+                  >
+                    Try categories again
+                  </button>
+                </div>
+              }
+            } @else if (values.target === 'product') {
+              @if (productLabel(); as product) {
+                <p class="selected">
+                  Selected product <strong>{{ product }} (#{{ values.productId }})</strong>
+                </p>
+              }
+              <app-discount-product-picker
+                [selected]="values.productId"
+                (chosen)="chooseProduct($event)"
+              />
+            }
+            @if (validationShown() && targetMissing()) {
+              <p class="invalid" role="alert">Choose a {{ values.target }}.</p>
+            }
+          </div>
+
+          <div class="section">
+            <h3>Schedule</h3>
+            <p class="muted" id="discount-local-time">
+              Times use {{ zone }}. The start is inclusive and the end is exclusive.
+            </p>
+            <div class="fields">
+              <label class="field">
+                Starts
+                <input
+                  type="datetime-local"
+                  formControlName="startDate"
+                  aria-describedby="discount-local-time"
+                  required
+                />
+                @if (validationShown() && start().issue; as issue) {
+                  <small class="invalid">{{ issue }}</small>
+                }
+              </label>
+              <label class="field">
+                Ends
+                <input
+                  type="datetime-local"
+                  formControlName="endDate"
+                  aria-describedby="discount-local-time"
+                  required
+                />
+                @if (validationShown() && end().issue; as issue) {
+                  <small class="invalid">{{ issue }}</small>
+                }
+              </label>
+            </div>
+            @if (validationShown() && rangeInvalid()) {
+              <p class="invalid" role="alert">The end time must be later than the start time.</p>
+            }
+            <label class="enabled">
+              <input type="checkbox" formControlName="isActive" />
+              Enable promotion
+            </label>
+            <p class="muted">
+              An enabled promotion affects eligible prices only during its scheduled window.
+            </p>
+          </div>
+
+          <div class="actions">
+            <button #saveButton class="button" type="submit">
+              {{ write.busy() ? 'Saving…' : 'Review discount' }}
+            </button>
+            @if (state.status === 'loaded' && canDelete()) {
+              <button
+                #deleteButton
+                class="button button--secondary danger"
+                type="button"
+                (click)="delete(deleteButton)"
+              >
+                Delete discount
+              </button>
+            }
+          </div>
+          @if (
+            validationShown() &&
+            (form.invalid ||
+              !validValue() ||
+              !start().time ||
+              !end().time ||
+              rangeInvalid() ||
+              targetMissing())
+          ) {
+            <p class="invalid" role="status">Review the highlighted settings before saving.</p>
+          }
+        </fieldset>
+      </form>
+    </section>
+    <app-discount-price-preview [type]="values.type" [value]="values.value" />
+  </div>
+}
+
+@if (pending(); as selection) {
+  @if (selection.action.kind === 'save') {
+    <app-discount-confirmation
+      [title]="creating ? 'Create discount?' : 'Save discount changes?'"
+      [message]="
+        selection.action.request.isActive
+          ? 'Save “' +
+            selection.action.request.name +
+            '” as enabled. Eligible prices can change during its scheduled window.'
+          : 'Save “' +
+            selection.action.request.name +
+            '” as disabled. The server will exclude it when calculating prices.'
+      "
+      action="Save discount"
+      (dismissed)="dismiss()"
+      (confirmed)="confirm()"
+    />
+  } @else if (state.status === 'loaded') {
+    <app-discount-confirmation
+      title="Delete discount?"
+      [message]="
+        'Delete “' +
+        state.value.name +
+        '”? This removes the promotion from future pricing. Existing order snapshots keep their recorded amounts.'
+      "
+      action="Confirm deletion"
+      [danger]="true"
+      (dismissed)="dismiss()"
+      (confirmed)="confirm()"
+    />
+  }
+}

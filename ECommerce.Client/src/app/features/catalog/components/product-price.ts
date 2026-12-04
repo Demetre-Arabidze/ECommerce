@@ -5,11 +5,14 @@ const amountFormat = new Intl.NumberFormat('en', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
+const integerFormat = new Intl.NumberFormat('en');
 
 @Pipe({ name: 'gelPrice' })
 export class GelPrice implements PipeTransform {
-  transform(amount: number): string {
-    return amountFormat.format(amount) + '\u00a0₾';
+  transform(amount: number | `${number}`): string {
+    if (typeof amount === 'number') return amountFormat.format(amount) + '\u00a0₾';
+    const [whole, fraction = ''] = amount.split('.');
+    return integerFormat.format(BigInt(whole)) + '.' + fraction.padEnd(2, '0') + '\u00a0₾';
   }
 }
 

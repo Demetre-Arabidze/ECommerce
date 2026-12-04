@@ -38,7 +38,6 @@ export const staffNavigation = [
     path: 'discounts',
     name: 'Discounts',
     icon: LucideTags.icon,
-    message: 'Discount management will be available in a later phase.',
   },
   {
     path: 'reviews',

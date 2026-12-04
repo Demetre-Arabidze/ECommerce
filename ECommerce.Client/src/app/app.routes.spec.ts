@@ -127,8 +127,8 @@ describe('Nexora routes', () => {
     );
     http.expectOne({ method: 'GET', url: dashboardUrl }).flush(emptyDashboard);
 
-    await harness.navigateByUrl('/staff/discounts');
-    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Discounts');
+    await harness.navigateByUrl('/staff/reviews');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Reviews');
     expect(harness.routeNativeElement?.textContent).toContain('Coming soon');
     http.expectNone(() => true);
   });

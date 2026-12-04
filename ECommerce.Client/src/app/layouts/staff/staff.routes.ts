@@ -81,6 +81,29 @@ export const staffRoutes: Routes = [
             (page) => page.StaffOrderDetail,
           ),
       },
+      {
+        path: 'discounts',
+        title: 'Discounts | Nexora Staff',
+        loadComponent: () =>
+          import('../../features/staff/discounts/discount-list').then((page) => page.DiscountList),
+      },
+      {
+        path: 'discounts/new',
+        title: 'New discount | Nexora Staff',
+        data: { creating: true },
+        loadComponent: () =>
+          import('../../features/staff/discounts/discount-editor').then(
+            (page) => page.DiscountEditor,
+          ),
+      },
+      {
+        path: 'discounts/:id/edit',
+        title: 'Edit discount | Nexora Staff',
+        loadComponent: () =>
+          import('../../features/staff/discounts/discount-editor').then(
+            (page) => page.DiscountEditor,
+          ),
+      },
       ...staffNavigation
         .filter(
           (section) =>
@@ -88,7 +111,8 @@ export const staffRoutes: Routes = [
             section.path !== 'products' &&
             section.path !== 'categories' &&
             section.path !== 'inventory' &&
-            section.path !== 'orders',
+            section.path !== 'orders' &&
+            section.path !== 'discounts',
         )
         .map(({ path, name, message }) => ({
           path,

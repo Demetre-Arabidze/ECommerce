@@ -1,0 +1,53 @@
+@use '../management';
+
+@include management.frame;
+@include management.fields;
+
+.promotions {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.promotion {
+  align-items: start;
+}
+.identity,
+.facts,
+.schedule {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.identity h2 {
+  font-size: 1.125rem;
+}
+.description {
+  white-space: pre-line;
+}
+.facts dd {
+  font-weight: 650;
+}
+.facts,
+.schedule,
+.results,
+.row-actions {
+  font-size: var(--font-size-small);
+}
+.pagination {
+  justify-content: center;
+}
+@media (min-width: 52rem) {
+  .promotion {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 75rem) {
+  .promotion {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr) minmax(0, 1fr) auto;
+  }
+  .row-actions {
+    justify-self: end;
+  }
+}

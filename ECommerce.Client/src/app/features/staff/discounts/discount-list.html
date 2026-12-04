@@ -1,0 +1,183 @@
+@let state = discounts.state();
+<header class="heading">
+  <app-page-heading title="Discounts" />
+  <div class="actions">
+    <button
+      class="button button--secondary"
+      type="button"
+      [disabled]="state.status === 'loading'"
+      (click)="discounts.refresh()"
+    >
+      <svg lucideRefreshCw aria-hidden="true"></svg> Refresh
+    </button>
+    <a class="button" routerLink="/staff/discounts/new"
+      ><svg lucidePlus aria-hidden="true"></svg> New discount</a
+    >
+  </div>
+</header>
+
+<form class="panel" [formGroup]="form" (ngSubmit)="apply()">
+  <div class="fields">
+    <label class="field"
+      >Search by name <input type="search" formControlName="search" maxlength="150"
+    /></label>
+    <label class="field">
+      Discount type
+      <select formControlName="type">
+        <option [ngValue]="null">All types</option>
+        <option [ngValue]="type.Percentage">Percentage</option>
+        <option [ngValue]="type.FixedAmount">Fixed amount</option>
+      </select>
+    </label>
+    <label class="field">
+      Target
+      <select formControlName="target">
+        <option [ngValue]="null">All targets</option>
+        <option value="store">Entire store</option>
+        <option value="category">Specific category</option>
+        <option value="product">Specific product</option>
+      </select>
+    </label>
+    <label class="field">
+      Effective status
+      <select formControlName="status">
+        <option [ngValue]="null">All statuses</option>
+        @for (status of statuses; track status[0]) {
+          <option [value]="status[0]">{{ status[1] }}</option>
+        }
+      </select>
+    </label>
+  </div>
+  <div class="actions">
+    <button class="button" type="submit">Apply filters</button>
+    <button class="button button--secondary" type="button" (click)="clear()">Clear filters</button>
+  </div>
+</form>
+
+@switch (state.status) {
+  @case ('loading') {
+    <app-content-state kind="loading" title="Loading discounts…" />
+  }
+  @case ('error') {
+    <app-content-state
+      kind="error"
+      title="Discounts could not be loaded."
+      [description]="state.error.message"
+    >
+      <button class="button button--secondary" type="button" (click)="discounts.refresh()">
+        Try again
+      </button>
+    </app-content-state>
+  }
+  @case ('loaded') {
+    @if (!rows().length) {
+      <app-content-state
+        kind="empty"
+        [title]="
+          state.value.length
+            ? 'No discounts match these filters.'
+            : 'No discounts have been created.'
+        "
+      >
+        @if (state.value.length) {
+          <button class="button button--secondary" type="button" (click)="clear()">
+            Clear filters
+          </button>
+        }
+      </app-content-state>
+    } @else {
+      <div class="heading results">
+        <p role="status">
+          {{ matching().length | number }} of {{ state.value.length | number }} discounts
+        </p>
+        <p class="muted">Schedule times in {{ zone }}. The server determines price eligibility.</p>
+      </div>
+      <ul class="promotions" aria-label="Discounts">
+        @for (row of rows(); track row.item.id) {
+          @let discount = row.item;
+          <li class="panel promotion">
+            <div class="identity">
+              <h2>{{ discount.name }}</h2>
+              @if (discount.description) {
+                <p class="muted description">{{ discount.description }}</p>
+              }
+              <app-promotion-badge [status]="row.status" />
+            </div>
+            <dl class="facts">
+              <div>
+                <dt>{{ discount.type === type.Percentage ? 'Percentage' : 'Fixed amount' }}</dt>
+                <dd>
+                  {{
+                    discount.type === type.Percentage
+                      ? (discount.value | number: '1.0-2') + '%'
+                      : (discount.value | gelPrice)
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>
+                  {{
+                    discountTarget(discount) === 'store'
+                      ? 'Target'
+                      : discountTarget(discount) === 'category'
+                        ? 'Category'
+                        : 'Product'
+                  }}
+                </dt>
+                <dd>{{ targetLabel(discount) }}</dd>
+              </div>
+            </dl>
+            <dl class="schedule">
+              <div>
+                <dt>Starts</dt>
+                <dd>
+                  <time [attr.datetime]="dateTime(discount.startDate)">{{
+                    dateTime(discount.startDate) | date: 'medium'
+                  }}</time>
+                </dd>
+              </div>
+              <div>
+                <dt>Ends</dt>
+                <dd>
+                  <time [attr.datetime]="dateTime(discount.endDate)">{{
+                    dateTime(discount.endDate) | date: 'medium'
+                  }}</time>
+                </dd>
+              </div>
+            </dl>
+            <div class="actions row-actions">
+              <span class="muted">{{ discount.isActive ? 'Enabled' : 'Disabled' }}</span>
+              <a
+                class="button button--secondary"
+                [routerLink]="['/staff/discounts', discount.id, 'edit']"
+                [attr.aria-label]="'Edit ' + discount.name"
+                >Edit</a
+              >
+            </div>
+          </li>
+        }
+      </ul>
+      @if (totalPages() > 1) {
+        <nav class="pagination" aria-label="Discount pages">
+          <button
+            class="button button--secondary"
+            type="button"
+            [disabled]="currentPage() === 1"
+            (click)="changePage(-1)"
+          >
+            Previous
+          </button>
+          <span>Page {{ currentPage() }} of {{ totalPages() }}</span>
+          <button
+            class="button button--secondary"
+            type="button"
+            [disabled]="currentPage() === totalPages()"
+            (click)="changePage(1)"
+          >
+            Next
+          </button>
+        </nav>
+      }
+    }
+  }
+}

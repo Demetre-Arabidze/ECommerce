@@ -1,0 +1,78 @@
+<div class="search">
+  <label class="field">
+    Find product
+    <input
+      type="search"
+      [formControl]="search"
+      maxlength="200"
+      (keydown.enter)="$event.preventDefault(); find()"
+      placeholder="Name, description or brand"
+    />
+  </label>
+  <button class="button button--secondary" type="button" (click)="find()">Search products</button>
+</div>
+@let state = products.state();
+@switch (state.status) {
+  @case ('loading') {
+    <app-content-state kind="loading" title="Loading products…" />
+  }
+  @case ('error') {
+    <app-content-state
+      kind="error"
+      title="Products could not be loaded."
+      [description]="state.error.message"
+    >
+      <button class="button button--secondary" type="button" (click)="products.refresh()">
+        Try products again
+      </button>
+    </app-content-state>
+  }
+  @case ('loaded') {
+    @if (!state.value.items.length) {
+      <app-content-state kind="empty" title="No products match this search." />
+    } @else {
+      <ul aria-label="Matching products">
+        @for (item of state.value.items; track item.id) {
+          <li>
+            <div>
+              <strong>{{ item.name }}</strong>
+              <p class="muted">
+                #{{ item.id }} · {{ item.status === status.Active ? 'Active' : 'Inactive' }}
+              </p>
+            </div>
+            <button
+              class="button button--secondary"
+              type="button"
+              [disabled]="selected() === item.id"
+              [attr.aria-label]="(selected() === item.id ? 'Selected ' : 'Select ') + item.name"
+              (click)="chosen.emit(item)"
+            >
+              {{ selected() === item.id ? 'Selected' : 'Select' }}
+            </button>
+          </li>
+        }
+      </ul>
+      @if (state.value.totalPages > 1) {
+        <nav class="pagination" aria-label="Product picker pages">
+          <button
+            class="button button--secondary"
+            type="button"
+            [disabled]="!state.value.hasPreviousPage"
+            (click)="changePage(state.value.pageNumber - 1)"
+          >
+            Previous products
+          </button>
+          <span>Page {{ state.value.pageNumber }} of {{ state.value.totalPages }}</span>
+          <button
+            class="button button--secondary"
+            type="button"
+            [disabled]="nextDisabled()"
+            (click)="changePage(state.value.pageNumber + 1)"
+          >
+            Next products
+          </button>
+        </nav>
+      }
+    }
+  }
+}

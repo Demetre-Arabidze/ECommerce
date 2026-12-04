@@ -114,6 +114,15 @@ With the API running, sign in as Admin or StoreManager and open [Orders](http://
 3. Confirm cancellation on an eligible Pending, Confirmed or Processing order. Paid and Refunded orders are ineligible. Reopen inventory to check the server-generated Order cancelled movement and restored quantity. Revisit the dashboard to check its latest figures.
 4. To check conflict handling, use two staff tabs with approved test data. After changing an order in one tab, submit an incompatible action from the other. Review and acknowledge the refreshed order before choosing another action. The API does not expose an expected status version or idempotency key. An uncertain write is never retried automatically.
 
+## Staff discounts
+
+Open [Discounts](http://localhost:4200/staff/discounts) as Admin or StoreManager. The API returns the full collection. Search, filters and the ten-row pages use that collection locally. Enabled promotions become effective at the start time and expire at the end time. The browser refreshes these labels while the page is open, and the API determines eligibility for actual prices.
+
+1. With approved test data, create a promotion for the store, one category, or one product. The category applies only to direct product assignments. Product search uses the staff API, includes inactive products and loads one page at a time.
+2. Enter times in the time zone shown by the browser. The editor sends UTC ISO timestamps. Saved instants keep their original seconds and fractional seconds when their local minute is left unchanged. Skipped or repeated times during a clock change require an unambiguous local time for a new or changed entry.
+3. Enter an original GEL unit price in the illustrative preview. It uses the same two-decimal rounding and cap as the server for one eligible promotion. Actual pricing uses the eligible discount with the largest savings, breaking ties by lowest discount ID. Storefront, wishlist, cart, and checkout use server prices. Checkout still checks the confirmed total, and existing orders keep their snapshots.
+4. Edit or change the enabled flag and confirm the save. Admin can also confirm deletion. The editor checks the saved promotion immediately before update or deletion. The API has no concurrency version or idempotency key, so a server-side race is still possible. A write with an uncertain result triggers a fresh read for review and is never replayed automatically.
+
 ## Build and test
 
 ```powershell
