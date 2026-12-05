@@ -5,5 +5,6 @@
   <Project Path="ECommerce_API/ECommerce_API.csproj" />
   <Folder Name="/tests/">
     <Project Path="tests/ECommerce.Api.IntegrationTests/ECommerce.Api.IntegrationTests.csproj" />
+    <Project Path="tests/ECommerce.Application.Tests/ECommerce.Application.Tests.csproj" />
   </Folder>
 </Solution>
