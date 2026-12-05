@@ -4,7 +4,7 @@
 
 | Project | What it exercises |
 | --- | --- |
-| `ECommerce.Application.Tests` | xUnit unit tests for pricing, discount management, and discount request validation. Runs with the .NET 10 SDK alone. |
+| `ECommerce.Application.Tests` | xUnit unit tests for pricing, discounts, orders, inventory, carts, wishlists, and selected request DTO constraints. Runs with the .NET 10 SDK alone. |
 | `ECommerce.Api.IntegrationTests` | Discoverable xUnit tests using ASP.NET Core TestServer, real Identity and JWTs, and migrated SQL Server LocalDB. |
 | `ECommerce.Checkout.Verification` | Console verifier for checkout HTTP validation and pricing edge cases using in-memory repositories and transaction fakes. |
 | `ECommerce.StaffCatalog.Verification` | Console verifier for staff catalog queries using fixture authentication and a randomly named LocalDB database. |
@@ -21,6 +21,10 @@ Run these commands from the repository root. The unit project works without `NEX
 dotnet test .\tests\ECommerce.Application.Tests -c Release
 dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~PricingServiceTests'
 dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~DiscountServiceTests'
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~.Orders.'
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~InventoryServiceTests'
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~CartServiceTests'
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~WishlistServiceTests'
 dotnet test .\tests\ECommerce.Application.Tests -c Release --settings .\tests\ECommerce.Application.Tests\coverage.runsettings --collect 'XPlat Code Coverage'
 ```
 
@@ -28,7 +32,23 @@ Coverlet writes `coverage.cobertura.xml` in the unit project's `TestResults` dir
 
 NSubstitute supplies repository results and verifies interactions that affect behavior, including a single batched pricing query and the absence of writes on rejected requests. The tests run the real services, domain entities, decimal calculations, and Mapster configuration. Keep future tests with the service they exercise in this project, and share setup only where it expresses common test data. Separate DTO annotation tests from service rules when they own different behavior.
 
-For Phase 9.7.4, use API and SQL integration tests for ASP.NET Core model binding and role policies, EF target loading, persisted precision and constraints, and repository eligibility. Test enabled and disabled discounts before, at, and after their schedule boundaries with a fixed UTC instant supplied directly to the repository. Its query includes the start instant and excludes the end instant. An exact boundary through the full pricing service would require a controllable clock because the service currently uses `DateTime.UtcNow`.
+`Orders/` separates checkout, retrieval, fulfillment, and cancellation. `Inventory/`, `Cart/`, and `Wishlist/` follow their service boundaries. The transaction substitute invokes the real callback so the tests can inspect operation ordering and conflict propagation. Pricing inputs are fixed where the service consumes prices. A saved cart or wishlist line is reloaded with its product navigation populated. These doubles cover service coordination and mapping. SQL rollback, locks, query filters, and EF relationship loading require database tests.
+
+### Deferred SQL and API cases
+
+- For checkout and cancellation, test rollback after a later inventory write fails, simultaneous orders for the final unit, and competing staff and customer cancellations. Keep stale same-total confirmation and durable replay under COR-01 and transaction contention under COR-03.
+- For cart and wishlist, verify the SQL owner filters, concurrent increments and first-container creation, and duplicate constraints under COR-02.
+- For inventory, verify the conditional stock update, the requirement for an active transaction, stock overflow rejection, and committed movement history. Verify monetary storage and the end-to-end cart response at the limits under COR-08.
+- For discounts, test enabled and disabled state before, at, and after schedule boundaries with a fixed UTC instant passed directly to the repository. Its query includes the start instant and excludes the end instant. Exact timing through the pricing service requires a controllable clock because it uses `DateTime.UtcNow`.
+- At the API boundary, test ASP.NET Core model binding and role policies. Retain direct DataAnnotations tests for DTO rules and SQL tests for persistence constraints.
+
+### Known failing case
+
+`GetCartAsync_Cor08_AggregateOfValidQuantitiesShouldRemainReadable` is an explicit regression case. Two saved lines have valid per-product stock and quantities of `int.MaxValue` and `1`. Accessing `CartDto.TotalItems` throws `OverflowException`. Run it separately while COR-08 is open.
+
+```powershell
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~Cor08' -- xUnit.Explicit=only
+```
 
 ## API integration and full backend suite
 
