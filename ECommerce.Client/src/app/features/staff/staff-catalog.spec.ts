@@ -282,6 +282,9 @@ describe('Staff product and category management', () => {
     expect(shell.querySelector('a[href="/staff/inventory/17"]')?.textContent).toContain(
       'Manage inventory',
     );
+    expect(shell.querySelector('a[href="/staff/reviews/17"]')?.textContent).toContain(
+      'Manage reviews',
+    );
     expect(shell.querySelector<HTMLInputElement>('[formControlName="price"]')?.value).toBe('199.9');
     expect(shell.textContent).not.toContain('Soft-delete product');
     select(shell, 'status', 'Active');

@@ -1,0 +1,250 @@
+@let id = productId();
+@let selected = product.state();
+@let list = reviews.state();
+
+<header class="heading">
+  <app-page-heading title="Reviews" />
+  @if (rawProductId() !== null) {
+    <button
+      class="button button--secondary"
+      type="button"
+      [attr.aria-expanded]="pickerOpen()"
+      aria-controls="moderation-product-picker"
+      [disabled]="write.busy()"
+      (click)="pickerOpen.set(!pickerOpen())"
+    >
+      <svg lucideSearch aria-hidden="true"></svg>
+      {{ pickerOpen() ? 'Close product picker' : 'Choose another product' }}
+    </button>
+  }
+</header>
+
+<div id="moderation-product-picker">
+  @if (rawProductId() === null || pickerOpen()) {
+    <section class="panel" aria-labelledby="moderation-product-heading">
+      <h2 id="moderation-product-heading">Choose a product</h2>
+      <app-staff-product-picker [selected]="id" (chosen)="choose($event.id)" />
+    </section>
+  }
+</div>
+
+@if (rawProductId() !== null && id === null) {
+  <app-content-state
+    kind="error"
+    title="Invalid product ID."
+    description="Choose a product to view its reviews."
+  />
+} @else if (id !== null) {
+  @switch (selected.status) {
+    @case ('loading') {
+      <app-content-state kind="loading" title="Loading product and rating…" />
+    }
+    @case ('error') {
+      <app-content-state
+        kind="error"
+        [title]="
+          selected.error.status === 404
+            ? 'Product not found.'
+            : 'Product and rating could not be loaded.'
+        "
+        [description]="selected.error.message"
+      >
+        <button class="button button--secondary" type="button" (click)="product.refresh()">
+          Retry product
+        </button>
+      </app-content-state>
+    }
+    @case ('loaded') {
+      @let item = selected.value;
+      <section class="panel product" aria-labelledby="selected-product-name">
+        <div class="identity">
+          <app-product-image [src]="item.primaryImageUrl" [showFallbackText]="false" />
+          <div>
+            <h2 id="selected-product-name">{{ item.name }}</h2>
+            <p class="muted">
+              {{ item.categoryName }}
+              @if (item.brand) {
+                <span>· {{ item.brand }}</span>
+              }
+            </p>
+            <p class="muted">
+              Product #{{ item.id }} · {{ item.status === activeProduct ? 'Active' : 'Inactive' }}
+            </p>
+          </div>
+        </div>
+        <div class="rating">
+          <h3>Public rating</h3>
+          @if (item.reviewCount > 0) {
+            <p class="rating-value">
+              <svg lucideStar aria-hidden="true"></svg>
+              <strong>{{ item.averageRating | number: '1.1-2' }}</strong> out of 5
+            </p>
+          }
+          <p class="muted">
+            @if (item.reviewCount > 0) {
+              {{ item.reviewCount | number }} visible
+              {{ item.reviewCount === 1 ? 'review' : 'reviews' }}
+            } @else {
+              No visible reviews
+            }
+          </p>
+          @if (item.status !== activeProduct) {
+            <p class="muted">Visible-review figures for this inactive product.</p>
+          }
+        </div>
+        <a
+          class="button button--secondary edit-link"
+          [routerLink]="['/staff/products', item.id, 'edit']"
+          >Edit product</a
+        >
+      </section>
+    }
+  }
+
+  @if (selected.status !== 'error' || selected.error.status !== 404) {
+    <section class="review-section" aria-labelledby="moderation-review-list-title">
+      <header class="heading">
+        <h2 id="moderation-review-list-title" #reviewListHeading tabindex="-1">Product reviews</h2>
+        <button
+          class="button button--secondary"
+          type="button"
+          [disabled]="write.busy() || list.status === 'loading'"
+          (click)="refresh()"
+        >
+          <svg lucideRefreshCw aria-hidden="true"></svg> Refresh
+        </button>
+      </header>
+      <nav class="actions" aria-label="Filter reviews by visibility">
+        <a
+          class="button"
+          [class.button--secondary]="visibility() !== null"
+          [attr.aria-current]="visibility() === null ? 'true' : null"
+          [routerLink]="['/staff/reviews', id]"
+          [queryParams]="pageParams(1, null)"
+          >All reviews</a
+        >
+        <a
+          class="button"
+          [class.button--secondary]="visibility() !== false"
+          [attr.aria-current]="visibility() === false ? 'true' : null"
+          [routerLink]="['/staff/reviews', id]"
+          [queryParams]="pageParams(1, false)"
+          >Visible</a
+        >
+        <a
+          class="button"
+          [class.button--secondary]="visibility() !== true"
+          [attr.aria-current]="visibility() === true ? 'true' : null"
+          [routerLink]="['/staff/reviews', id]"
+          [queryParams]="pageParams(1, true)"
+          >Hidden</a
+        >
+      </nav>
+
+      @if (write.feedback(); as feedback) {
+        <app-staff-feedback [feedback]="feedback" />
+      }
+      @if (write.busy()) {
+        <p class="muted" role="status">Saving moderation change…</p>
+      }
+      @if (reconsider(); as message) {
+        <div class="panel reconsider">
+          <p role="status">{{ message }}</p>
+          <button
+            class="button button--secondary"
+            type="button"
+            [disabled]="!ready() || write.busy()"
+            (click)="acknowledge()"
+          >
+            Acknowledge update
+          </button>
+        </div>
+      }
+
+      @switch (list.status) {
+        @case ('loading') {
+          <app-content-state kind="loading" title="Loading reviews…" />
+        }
+        @case ('error') {
+          <app-content-state
+            kind="error"
+            title="Reviews could not be loaded."
+            [description]="list.error.message"
+          >
+            <button class="button button--secondary" type="button" (click)="reviews.refresh()">
+              Retry reviews
+            </button>
+          </app-content-state>
+        }
+        @case ('loaded') {
+          @if (pageNumber() > (lastPage() ?? 1)) {
+            <app-content-state kind="loading" title="Updating the review page…" />
+          } @else {
+            <p class="muted" role="status">
+              {{ list.value.totalCount | number }}
+              {{ visibility() === null ? 'stored' : visibility() ? 'hidden' : 'visible' }}
+              {{ list.value.totalCount === 1 ? 'review' : 'reviews' }}
+            </p>
+            @if (list.value.items.length === 0) {
+              <app-content-state
+                kind="empty"
+                [title]="
+                  visibility() === null
+                    ? 'No reviews for this product.'
+                    : visibility()
+                      ? 'No hidden reviews for this product.'
+                      : 'No visible reviews for this product.'
+                "
+              />
+            } @else {
+              <ul class="reviews" aria-label="Moderation results">
+                @for (review of list.value.items; track review.id) {
+                  <li>
+                    <app-moderation-review
+                      [review]="review"
+                      [disabled]="blocked()"
+                      [canDelete]="canDelete()"
+                      (requested)="ask(review, $event.kind, $event.trigger)"
+                    />
+                  </li>
+                }
+              </ul>
+              @if (list.value.totalPages > 1) {
+                <nav class="pagination" aria-label="Review pages">
+                  @if (list.value.hasPreviousPage) {
+                    <a
+                      class="button button--secondary"
+                      [routerLink]="['/staff/reviews', id]"
+                      [queryParams]="pageParams(list.value.pageNumber - 1)"
+                      >Previous</a
+                    >
+                  }
+                  <span>Page {{ list.value.pageNumber }} of {{ list.value.totalPages }}</span>
+                  @if (list.value.hasNextPage) {
+                    <a
+                      class="button button--secondary"
+                      [routerLink]="['/staff/reviews', id]"
+                      [queryParams]="pageParams(list.value.pageNumber + 1)"
+                      >Next</a
+                    >
+                  }
+                </nav>
+              }
+            }
+          }
+        }
+      }
+    </section>
+  }
+}
+
+@if (pending(); as action) {
+  <app-staff-confirmation-dialog
+    [title]="actions[action.kind].label + ' #' + action.id + '?'"
+    [message]="actions[action.kind].description"
+    [action]="actions[action.kind].label"
+    [danger]="action.kind === 'delete'"
+    (dismissed)="dismiss()"
+    (confirmed)="confirm()"
+  />
+}

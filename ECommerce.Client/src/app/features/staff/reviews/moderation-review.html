@@ -1,0 +1,76 @@
+@let item = review();
+<article class="panel" [attr.aria-labelledby]="'review-title-' + item.id">
+  <div class="heading">
+    <div class="identity">
+      <h3 [id]="'review-title-' + item.id">{{ item.title || 'Review #' + item.id }}</h3>
+      <p class="muted">
+        @if (item.title) {
+          <span>Review #{{ item.id }} · </span>
+        }
+        Customer #{{ item.userId }}
+      </p>
+    </div>
+    <span class="badge" [class.hidden]="item.isHidden">
+      @if (item.isHidden) {
+        <svg lucideEyeOff aria-hidden="true"></svg> Hidden
+      } @else {
+        <svg lucideEye aria-hidden="true"></svg> Visible
+      }
+    </span>
+  </div>
+  <div class="actions">
+    <app-review-stars [rating]="item.rating" />
+    @if (item.isVerifiedPurchase) {
+      <span class="verified"
+        ><svg lucideBadgeCheck aria-hidden="true"></svg> Verified purchase</span
+      >
+    }
+  </div>
+  <p class="comment">{{ item.comment }}</p>
+  <div class="heading footer">
+    <dl class="dates">
+      <div>
+        <dt>Created</dt>
+        <dd>
+          <time [attr.datetime]="utc(item.createdAt)">{{
+            utc(item.createdAt) | date: 'medium'
+          }}</time>
+        </dd>
+      </div>
+      @if (item.updatedAt; as updated) {
+        <div>
+          <dt>Updated</dt>
+          <dd>
+            <time [attr.datetime]="utc(updated)">{{ utc(updated) | date: 'medium' }}</time>
+          </dd>
+        </div>
+      }
+    </dl>
+    <div class="actions">
+      <button
+        #visibility
+        class="button button--secondary"
+        type="button"
+        [disabled]="disabled()"
+        (click)="requested.emit({ kind: item.isHidden ? 'restore' : 'hide', trigger: visibility })"
+      >
+        @if (item.isHidden) {
+          <svg lucideEye aria-hidden="true"></svg> Restore review
+        } @else {
+          <svg lucideEyeOff aria-hidden="true"></svg> Hide review
+        }
+      </button>
+      @if (canDelete()) {
+        <button
+          #remove
+          class="button button--secondary danger"
+          type="button"
+          [disabled]="disabled()"
+          (click)="requested.emit({ kind: 'delete', trigger: remove })"
+        >
+          <svg lucideTrash2 aria-hidden="true"></svg> Delete permanently
+        </button>
+      }
+    </div>
+  </div>
+</article>

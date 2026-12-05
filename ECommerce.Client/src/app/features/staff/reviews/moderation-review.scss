@@ -1,0 +1,56 @@
+@use '../management';
+
+@include management.frame;
+
+.identity {
+  min-width: 0;
+}
+
+.identity h3 {
+  font-size: 1.125rem;
+}
+
+.identity p,
+.dates {
+  font-size: var(--font-size-small);
+}
+
+.badge,
+.verified {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-success);
+}
+
+.verified {
+  font-size: var(--font-size-small);
+}
+
+.badge.hidden {
+  color: var(--color-warning);
+}
+
+.badge svg,
+.verified svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex: none;
+}
+
+.comment {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.footer {
+  align-items: end;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}

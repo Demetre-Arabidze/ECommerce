@@ -43,6 +43,5 @@ export const staffNavigation = [
     path: 'reviews',
     name: 'Reviews',
     icon: LucideMessageSquare.icon,
-    message: 'Review moderation will be available in a later phase.',
   },
 ] as const;

@@ -1,0 +1,84 @@
+@use '../management';
+
+@include management.frame;
+
+#moderation-product-picker:empty {
+  display: none;
+}
+
+.product {
+  align-items: center;
+}
+
+.identity {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  min-width: 0;
+}
+
+.identity app-product-image {
+  border-radius: var(--radius-control);
+  --product-image-ratio: 1;
+  --product-image-symbol-size: 2.5rem;
+  --product-image-placeholder-padding: var(--space-1);
+}
+
+.rating h3 {
+  font-size: 1rem;
+}
+
+.rating-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.rating-value strong {
+  font-size: 1.25rem;
+}
+
+.rating-value svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-warning);
+  fill: currentColor;
+}
+
+.edit-link,
+.reconsider button {
+  justify-self: start;
+}
+
+.review-section,
+.reviews {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.reviews {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.reviews li {
+  min-width: 0;
+}
+
+.reconsider {
+  border-inline-start: 3px solid var(--color-warning);
+}
+
+.pagination {
+  justify-content: center;
+}
+
+@media (min-width: 61rem) {
+  .product {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto;
+  }
+}

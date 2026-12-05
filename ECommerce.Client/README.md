@@ -123,6 +123,17 @@ Open [Discounts](http://localhost:4200/staff/discounts) as Admin or StoreManager
 3. Enter an original GEL unit price in the illustrative preview. It uses the same two-decimal rounding and cap as the server for one eligible promotion. Actual pricing uses the eligible discount with the largest savings, breaking ties by lowest discount ID. Storefront, wishlist, cart, and checkout use server prices. Checkout still checks the confirmed total, and existing orders keep their snapshots.
 4. Edit or change the enabled flag and confirm the save. Admin can also confirm deletion. The editor checks the saved promotion immediately before update or deletion. The API has no concurrency version or idempotency key, so a server-side race is still possible. A write with an uncertain result triggers a fresh read for review and is never replayed automatically.
 
+## Staff review moderation
+
+Sign in as Admin or StoreManager and open [Reviews](http://localhost:4200/staff/reviews). Choose an active or inactive product using the paginated product search, or follow **Manage reviews** from its staff product editor. The selected product, visibility filter, and review page can be shared through the staff URL. The public rating counts visible reviews, while the moderation result count reflects the selected filter.
+
+1. With approved test reviews, hide a visible review and check that the result count and public rating refresh. The review remains editable by its customer and hidden from the public product page. Editing it does not restore it.
+2. Open the Hidden filter and restore the review. Refresh the public product page for an active product and verify the restored review and rating.
+3. As Admin, confirm permanent deletion of an approved review. StoreManager can hide and restore only. A customer with a qualifying delivered order can submit a new review after the previous one is deleted, provided the product is active.
+4. After a conflict or uncertain result, wait for the review page and product data to reload. Review and acknowledge the refreshed state before submitting another action.
+
+The API loads reviews for one product at a time and filters by visibility. It has no moderation history, reasons, storewide review search, or row version. A client-side submission lock prevents repeated actions in the current view. Concurrent staff requests remain possible at the server.
+
 ## Build and test
 
 ```powershell

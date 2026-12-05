@@ -34,11 +34,20 @@
       <ul aria-label="Matching products">
         @for (item of state.value.items; track item.id) {
           <li>
-            <div>
-              <strong>{{ item.name }}</strong>
-              <p class="muted">
-                #{{ item.id }} · {{ item.status === status.Active ? 'Active' : 'Inactive' }}
-              </p>
+            <div class="identity">
+              <app-product-image [src]="item.primaryImageUrl" [showFallbackText]="false" />
+              <div>
+                <strong>{{ item.name }}</strong>
+                <p class="muted">
+                  {{ item.categoryName }}
+                  @if (item.brand) {
+                    <span>· {{ item.brand }}</span>
+                  }
+                </p>
+                <p class="muted">
+                  #{{ item.id }} · {{ item.status === status.Active ? 'Active' : 'Inactive' }}
+                </p>
+              </div>
             </div>
             <button
               class="button button--secondary"
@@ -66,7 +75,7 @@
           <button
             class="button button--secondary"
             type="button"
-            [disabled]="nextDisabled()"
+            [disabled]="!state.value.hasNextPage"
             (click)="changePage(state.value.pageNumber + 1)"
           >
             Next products

@@ -26,10 +26,10 @@ import { categoryRows } from '../categories/category-hierarchy';
 import { StaffFeedback } from '../staff-feedback';
 import { staffResource, staffUser, staffWrite } from '../staff-resource';
 import { optionalText, requiredText } from '../staff-validation';
-import { DiscountConfirmation } from './discount-confirmation';
+import { StaffConfirmationDialog } from '../staff-confirmation-dialog';
+import { StaffProductPicker } from '../products/staff-product-picker';
 import { decimalCents, validDiscountValue } from './discount-money';
 import { DiscountPricePreview } from './discount-price-preview';
-import { DiscountProductPicker } from './discount-product-picker';
 import {
   discountTime,
   laterThan,
@@ -90,9 +90,9 @@ function sameDiscount(saved: DiscountDto, latest: DiscountDto): boolean {
   imports: [
     ContentState,
     DatePipe,
-    DiscountConfirmation,
+    StaffConfirmationDialog,
     DiscountPricePreview,
-    DiscountProductPicker,
+    StaffProductPicker,
     PageHeading,
     PromotionBadge,
     ReactiveFormsModule,

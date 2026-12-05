@@ -1,18 +1,19 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, inject, input, output, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ContentState } from '../../../shared/ui/content-state/content-state';
 import { DEFAULT_CATALOG_QUERY } from '../../catalog/catalog-query';
+import { ProductImage } from '../../catalog/components/product-image';
 import { ProductDto, ProductStatus } from '../../catalog/product.models';
-import { StaffProductsApi } from '../products/staff-products-api';
 import { staffResource } from '../staff-resource';
+import { StaffProductsApi } from './staff-products-api';
 
 @Component({
-  selector: 'app-discount-product-picker',
-  imports: [ContentState, ReactiveFormsModule],
-  templateUrl: './discount-product-picker.html',
-  styleUrl: './discount-product-picker.scss',
+  selector: 'app-staff-product-picker',
+  imports: [ContentState, ProductImage, ReactiveFormsModule],
+  templateUrl: './staff-product-picker.html',
+  styleUrl: './staff-product-picker.scss',
 })
-export class DiscountProductPicker {
+export class StaffProductPicker {
   readonly selected = input<number | null>(null);
   readonly chosen = output<ProductDto>();
   private readonly api = inject(StaffProductsApi);
@@ -27,10 +28,6 @@ export class DiscountProductPicker {
     }),
   );
   protected readonly status = ProductStatus;
-  protected readonly nextDisabled = computed(() => {
-    const state = this.products.state();
-    return state.status !== 'loaded' || !state.value.hasNextPage;
-  });
 
   protected find(): void {
     const search = this.search.value.trim();

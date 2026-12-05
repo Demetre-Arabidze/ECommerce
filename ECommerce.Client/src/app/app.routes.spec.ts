@@ -116,7 +116,7 @@ describe('Nexora routes', () => {
     expect(focusMenu).toHaveBeenCalledOnce();
   });
 
-  it('opens the dashboard by default and keeps other staff placeholders free of API requests', async () => {
+  it('opens the dashboard by default and keeps the unknown staff route free of API requests', async () => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(authFixture(['StoreManager'])));
     const harness = await RouterTestingHarness.create('/staff');
     const shell = harness.routeNativeElement!;
@@ -127,9 +127,9 @@ describe('Nexora routes', () => {
     );
     http.expectOne({ method: 'GET', url: dashboardUrl }).flush(emptyDashboard);
 
-    await harness.navigateByUrl('/staff/reviews');
-    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Reviews');
-    expect(harness.routeNativeElement?.textContent).toContain('Coming soon');
+    await harness.navigateByUrl('/staff/unknown');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Page not found');
+    expect(harness.routeNativeElement?.textContent).toContain('This staff page is unavailable.');
     http.expectNone(() => true);
   });
 

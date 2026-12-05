@@ -173,7 +173,7 @@
                   Selected product <strong>{{ product }} (#{{ values.productId }})</strong>
                 </p>
               }
-              <app-discount-product-picker
+              <app-staff-product-picker
                 [selected]="values.productId"
                 (chosen)="chooseProduct($event)"
               />
@@ -261,7 +261,7 @@
 
 @if (pending(); as selection) {
   @if (selection.action.kind === 'save') {
-    <app-discount-confirmation
+    <app-staff-confirmation-dialog
       [title]="creating ? 'Create discount?' : 'Save discount changes?'"
       [message]="
         selection.action.request.isActive
@@ -277,7 +277,7 @@
       (confirmed)="confirm()"
     />
   } @else if (state.status === 'loaded') {
-    <app-discount-confirmation
+    <app-staff-confirmation-dialog
       title="Delete discount?"
       [message]="
         'Delete “' +

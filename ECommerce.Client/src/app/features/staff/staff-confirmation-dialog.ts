@@ -1,16 +1,16 @@
 import { Component, ElementRef, afterNextRender, input, output, viewChild } from '@angular/core';
 
 @Component({
-  selector: 'app-discount-confirmation',
+  selector: 'app-staff-confirmation-dialog',
   template: `
     <dialog
       #dialog
-      aria-labelledby="discount-confirm-title"
-      aria-describedby="discount-confirm-message"
+      aria-labelledby="staff-dialog-title"
+      aria-describedby="staff-dialog-message"
       (cancel)="dismiss($event)"
     >
-      <h2 id="discount-confirm-title">{{ title() }}</h2>
-      <p id="discount-confirm-message">{{ message() }}</p>
+      <h2 id="staff-dialog-title">{{ title() }}</h2>
+      <p id="staff-dialog-message">{{ message() }}</p>
       <div class="actions">
         <button #back class="button button--secondary" type="button" (click)="dismiss()">
           Go back
@@ -64,7 +64,7 @@ import { Component, ElementRef, afterNextRender, input, output, viewChild } from
     }
   `,
 })
-export class DiscountConfirmation {
+export class StaffConfirmationDialog {
   readonly title = input.required<string>();
   readonly message = input.required<string>();
   readonly action = input.required<string>();

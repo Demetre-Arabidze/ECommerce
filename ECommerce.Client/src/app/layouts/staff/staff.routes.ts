@@ -1,6 +1,8 @@
 import { Routes } from '@angular/router';
 import { StaffLayout } from './staff-layout';
-import { staffNavigation } from './staff-navigation';
+
+const moderationPage = () =>
+  import('../../features/staff/reviews/review-moderation').then((page) => page.ReviewModeration);
 
 export const staffRoutes: Routes = [
   {
@@ -104,25 +106,12 @@ export const staffRoutes: Routes = [
             (page) => page.DiscountEditor,
           ),
       },
-      ...staffNavigation
-        .filter(
-          (section) =>
-            section.path !== 'dashboard' &&
-            section.path !== 'products' &&
-            section.path !== 'categories' &&
-            section.path !== 'inventory' &&
-            section.path !== 'orders' &&
-            section.path !== 'discounts',
-        )
-        .map(({ path, name, message }) => ({
-          path,
-          title: name + ' | Nexora Staff',
-          data: { heading: name, message },
-          loadComponent: () =>
-            import('../../features/availability/availability-page').then(
-              (page) => page.AvailabilityPage,
-            ),
-        })),
+      { path: 'reviews', title: 'Reviews | Nexora Staff', loadComponent: moderationPage },
+      {
+        path: 'reviews/:productId',
+        title: 'Reviews | Nexora Staff',
+        loadComponent: moderationPage,
+      },
       {
         path: '**',
         title: 'Page not found | Nexora Staff',

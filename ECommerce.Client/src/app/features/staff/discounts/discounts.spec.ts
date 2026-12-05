@@ -411,7 +411,7 @@ describe('Staff discount management', () => {
     await settle(harness);
     const oldPage = http.expectOne((request) => request.url === products);
     expect(oldPage.request.params.get('pageNumber')).toBe('2');
-    const search = shell.querySelector<HTMLInputElement>('app-discount-product-picker input')!;
+    const search = shell.querySelector<HTMLInputElement>('app-staff-product-picker input')!;
     search.value = 'retired';
     search.dispatchEvent(new Event('input', { bubbles: true }));
     button(shell, 'Search products').click();
