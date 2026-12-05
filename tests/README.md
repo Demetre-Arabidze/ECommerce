@@ -4,7 +4,7 @@
 
 | Project | What it exercises |
 | --- | --- |
-| `ECommerce.Application.Tests` | xUnit unit tests for pricing, discounts, orders, inventory, carts, wishlists, and selected request DTO constraints. Runs with the .NET 10 SDK alone. |
+| `ECommerce.Application.Tests` | xUnit unit tests for all ten Application services and selected request DTO constraints. Runs with the .NET 10 SDK alone. |
 | `ECommerce.Api.IntegrationTests` | Discoverable xUnit tests using ASP.NET Core TestServer, real Identity and JWTs, and migrated SQL Server LocalDB. |
 | `ECommerce.Checkout.Verification` | Console verifier for checkout HTTP validation and pricing edge cases using in-memory repositories and transaction fakes. |
 | `ECommerce.StaffCatalog.Verification` | Console verifier for staff catalog queries using fixture authentication and a randomly named LocalDB database. |
@@ -25,26 +25,41 @@ dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualif
 dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~InventoryServiceTests'
 dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~CartServiceTests'
 dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~WishlistServiceTests'
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~AddressServiceTests'
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~CategoryServiceTests'
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~.Products.'
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~.Reviews.'
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~CatalogAddressReviewDtoTests'
 dotnet test .\tests\ECommerce.Application.Tests -c Release --settings .\tests\ECommerce.Application.Tests\coverage.runsettings --collect 'XPlat Code Coverage'
 ```
 
-Coverlet writes `coverage.cobertura.xml` in the unit project's `TestResults` directory. The coverage settings include the Application assembly. Group entries by service source file when reading per-service numbers because the report includes compiler-generated async state machines as separate class entries. The assembly totals also include services outside this phase. There is no pass threshold.
+Coverlet writes `coverage.cobertura.xml` in the unit project's `TestResults` directory. The coverage settings include the Application assembly. Group entries by service source file when reading per-service numbers because the report includes compiler-generated async state machines as separate class entries. Assembly totals also include DTOs, mapping code, and other Application types. There is no pass threshold.
 
 NSubstitute supplies repository results and verifies interactions that affect behavior, including a single batched pricing query and the absence of writes on rejected requests. The tests run the real services, domain entities, decimal calculations, and Mapster configuration. Keep future tests with the service they exercise in this project, and share setup only where it expresses common test data. Separate DTO annotation tests from service rules when they own different behavior.
 
 `Orders/` separates checkout, retrieval, fulfillment, and cancellation. `Inventory/`, `Cart/`, and `Wishlist/` follow their service boundaries. The transaction substitute invokes the real callback so the tests can inspect operation ordering and conflict propagation. Pricing inputs are fixed where the service consumes prices. A saved cart or wishlist line is reloaded with its product navigation populated. These doubles cover service coordination and mapping. SQL rollback, locks, query filters, and EF relationship loading require database tests.
 
-### Deferred SQL and API cases
+| New service area | Test files |
+| --- | --- |
+| Addresses | `Addresses/AddressServiceTests.cs` |
+| Categories | `Categories/CategoryServiceTests.cs` |
+| Products | `Products/ProductServiceTests.cs`, `ProductLifecycleTests.cs`, `ProductImageTests.cs`, `ProductSpecificationTests.cs` |
+| Reviews | `Reviews/ProductReviewServiceTests.cs`, `ReviewModerationTests.cs` |
+| DTO validation | `Validation/CatalogAddressReviewDtoTests.cs` |
 
-- For checkout and cancellation, test rollback after a later inventory write fails, simultaneous orders for the final unit, and competing staff and customer cancellations. Keep stale same-total confirmation and durable replay under COR-01 and transaction contention under COR-03.
-- For cart and wishlist, verify the SQL owner filters, concurrent increments and first-container creation, and duplicate constraints under COR-02.
-- For inventory, verify the conditional stock update, the requirement for an active transaction, stock overflow rejection, and committed movement history. Verify monetary storage and the end-to-end cart response at the limits under COR-08.
-- For discounts, test enabled and disabled state before, at, and after schedule boundaries with a fixed UTC instant passed directly to the repository. Its query includes the start instant and excludes the end instant. Exact timing through the pricing service requires a controllable clock because it uses `DateTime.UtcNow`.
-- At the API boundary, test ASP.NET Core model binding and role policies. Retain direct DataAnnotations tests for DTO rules and SQL tests for persistence constraints.
+Address tests cover ownership coordination, default persistence order, and replacement selection. Category tests exercise hierarchy traversal and deletion guards under the current rules. Product list doubles supply prefiltered pages and rating summaries. Review doubles supply purchase eligibility and aggregates. The tests verify that the services call the intended queries and map their results.
 
-### Known failing case
+### Phase 9.7.4 integration backlog
 
-`GetCartAsync_Cor08_AggregateOfValidQuantitiesShouldRemainReadable` is an explicit regression case. Two saved lines have valid per-product stock and quantities of `int.MaxValue` and `1`. Accessing `CartDto.TotalItems` throws `OverflowException`. Run it separately while COR-08 is open.
+1. **HTTP contracts, roles, ownership, and sign-in.** Exercise model binding for invalid or missing inputs and the real JWT role policies, including Admin-only deletion and staff review visibility. Extend the two-customer SQL and HTTP checks to cart and wishlist operations, address mutations/defaults, orders, and own-review operations. Recheck the two intermittent sign-in `500` responses observed during Phase 9.7.2 with synthetic users and isolated fixtures. Compare standalone execution with a bounded parallel run and capture sanitized server and SQL diagnostics if the issue recurs.
+2. **Order, inventory, cart, and wishlist integrity.** Check rollback after a later inventory write fails, concurrent orders for the final stock unit, competing staff and customer cancellations, and the committed order, cart, and movement state. Exercise the inventory repository's active-transaction requirement, conditional writes, and stock overflow. Check concurrent cart additions and first-cart creation, concurrent first-wishlist creation, and duplicate membership. Test HTTP behavior at quantity, total, and decimal limits. Keep same-total checkout confirmation and durable replay under COR-01, shopping concurrency under COR-02, SQL contention under COR-03, and numeric behavior under COR-08.
+3. **Pricing and discounts.** Verify eligibility of enabled and disabled discounts before, at, and after the schedule boundaries, and verify storewide, product, and exact category targeting through SQL. Supply a fixed UTC instant directly to the repository to test the inclusive start and exclusive end. Exact timing through the pricing service requires a controllable clock because it uses `DateTime.UtcNow`. Verify saved monetary precision, storage limits, and reduction to a zero-value order.
+4. **Address and catalog integrity.** Race default-address changes and confirm the filtered unique index preserves a single default. Check concurrent category reparenting and primary-image selection under COR-06, and the discount foreign key when deleting a referenced category under COR-05. For COR-04, send a product name over 150 characters, an image URL over 500 characters, a missing product description, and a fractional-cent product price through the API. Verify their actual database outcomes. Unit tests confirm which inputs the DTO and service accept. Verify public and staff SQL visibility, stable paging, target hydration, specification duplicates, and query-count bounds.
+5. **Review eligibility and moderation.** Check delivered-order SQL predicates, owner filtering, concurrent duplicate review creation, public JSON privacy, and visible ratings and distribution after hide, restore, or permanent deletion. Confirm hidden review edits and review eligibility after deletion through the API and SQL.
+
+### Known explicit regression
+
+`GetCartAsync_Cor08_AggregateOfValidQuantitiesShouldRemainReadable` is excluded from the standard suite while COR-08 is open. Two saved lines have valid per-product stock and quantities of `int.MaxValue` and `1`. Accessing `CartDto.TotalItems` throws `OverflowException`. Run it separately to reproduce the failure.
 
 ```powershell
 dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~Cor08' -- xUnit.Explicit=only
