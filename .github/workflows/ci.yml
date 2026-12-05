@@ -1,0 +1,239 @@
+name: Nexora CI
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+      - develop
+      - development
+      - 'dev/**'
+      - 'develop/**'
+      - 'development/**'
+      - 'feature/**'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_SDK_VERSION: '10.0.401'
+  NODE_VERSION: '24.22.3'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  route:
+    name: Select CI checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      pull-requests: read
+    outputs:
+      run-checks: ${{ steps.select.outputs.run-checks }}
+    steps:
+      - name: Prefer the pull request run when one is open
+        id: select
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          run_checks=true
+          if [[ "$EVENT_NAME" == push && "$BRANCH" != main ]]; then
+            if open_prs="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open -f base=main -f head="$REPO_OWNER:$BRANCH" -F per_page=1 --jq length)"; then
+              if [[ "$open_prs" != 0 ]]; then
+                echo 'An open pull request to main will run the checks for this push.'
+                run_checks=false
+              fi
+            else
+              echo '::warning::Could not check for an open pull request. Running CI for this push.'
+            fi
+          fi
+          echo "run-checks=$run_checks" >> "$GITHUB_OUTPUT"
+
+  backend:
+    name: Backend build and unit tests
+    needs: route
+    if: needs.route.outputs.run-checks == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NUGET_PACKAGES: ${{ github.workspace }}/.ci-nuget
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/nexora-dotnet
+        with:
+          dotnet-version: ${{ env.DOTNET_SDK_VERSION }}
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ env.DOTNET_SDK_VERSION }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json', '**/Directory.Build.*', '**/Directory.Packages.props', '**/NuGet.Config', '**/nuget.config') }}
+      - name: Restore and audit the solution
+        run: >-
+          dotnet restore ECommerce.slnx --source https://api.nuget.org/v3/index.json
+          -p:NuGetAudit=true -p:NuGetAuditMode=all "-warnaserror:NU1900,NU1903,NU1904,NU1905"
+      - name: Build Release solution
+        run: dotnet build ECommerce.slnx --configuration Release --no-restore
+      - name: Run Application unit tests with coverage
+        run: >-
+          dotnet test tests/ECommerce.Application.Tests --configuration Release --no-build --no-restore
+          --settings tests/ECommerce.Application.Tests/coverage.runsettings --collect "XPlat Code Coverage"
+          --logger "trx;LogFileName=application.trx" --results-directory "$GITHUB_WORKSPACE/TestResults/unit"
+          -- xUnit.Explicit=off
+      - name: Upload unit test results and coverage
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-unit-results
+          path: |
+            TestResults/unit/*.trx
+            TestResults/unit/**/coverage.cobertura.xml
+          retention-days: 10
+          if-no-files-found: warn
+
+  frontend:
+    name: Angular build and tests
+    needs: route
+    if: needs.route.outputs.run-checks == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+      NG_CLI_ANALYTICS: 'false'
+      VITEST_MAX_WORKERS: '1'
+    defaults:
+      run:
+        working-directory: ECommerce.Client
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js and npm cache
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ECommerce.Client/package-lock.json
+      - name: Install locked npm dependencies
+        run: npm ci --no-audit
+      - name: Build Angular production bundle
+        run: npm run build -- --configuration=production
+      - name: Run Angular tests once
+        run: |
+          # Allow extra time for lazy routes and TestBed initialization on shared runners.
+          runner_config="$RUNNER_TEMP/nexora-vitest.config.mjs"
+          printf '%s\n' 'export default { test: { testTimeout: 15000 } };' > "$runner_config"
+          npm test -- --watch=false --runner-config="$runner_config" \
+            --reporters=default --reporters=junit --output-file=TestResults/angular.junit.xml
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
+      - name: Upload Angular test results
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: angular-test-results
+          path: ECommerce.Client/TestResults/angular.junit.xml
+          retention-days: 10
+          if-no-files-found: warn
+
+  api-integration:
+    name: API integration tests with LocalDB
+    needs: route
+    if: needs.route.outputs.run-checks == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      NUGET_PACKAGES: ${{ github.workspace }}/.ci-nuget
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify SQL Server LocalDB installation
+        shell: pwsh
+        run: |
+          if (-not (Get-Command SqlLocalDB.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+            $sqlRoot = Join-Path $env:ProgramFiles 'Microsoft SQL Server'
+            $installed = Get-ChildItem -LiteralPath $sqlRoot -Directory -ErrorAction SilentlyContinue |
+              Where-Object Name -Match '^\d+$' | Sort-Object { [int]$_.Name } -Descending
+            $exe = $installed | ForEach-Object {
+              $candidate = Join-Path $_.FullName 'Tools\Binn\SqlLocalDB.exe'
+              if (Test-Path -LiteralPath $candidate -PathType Leaf) { Get-Item -LiteralPath $candidate }
+            } | Select-Object -First 1
+            if (-not $exe) {
+              throw 'SqlLocalDB.exe was not found on PATH or in the SQL Server tools directories on windows-2025.'
+            }
+            $exe.DirectoryName >> $env:GITHUB_PATH
+            $env:Path = "$($exe.DirectoryName);$env:Path"
+          }
+
+          $versions = @(SqlLocalDB.exe versions)
+          if ($LASTEXITCODE -ne 0 -or -not ($versions -match '\d+\.\d+')) {
+            throw 'SqlLocalDB.exe could not list an installed SQL Server LocalDB engine.'
+          }
+          $versions | Write-Output
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/nexora-dotnet
+        with:
+          dotnet-version: ${{ env.DOTNET_SDK_VERSION }}
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ env.DOTNET_SDK_VERSION }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json', '**/Directory.Build.*', '**/Directory.Packages.props', '**/NuGet.Config', '**/nuget.config') }}
+      - name: Restore and audit API integration dependencies
+        shell: pwsh
+        run: >-
+          dotnet restore tests/ECommerce.Api.IntegrationTests --source https://api.nuget.org/v3/index.json
+          -p:NuGetAudit=true -p:NuGetAuditMode=all "-warnaserror:NU1900,NU1903,NU1904,NU1905"
+      - name: Run API integration tests and verify LocalDB cleanup
+        shell: pwsh
+        env:
+          NEXORA_TEST_SQL: LocalDB
+        run: |
+          $before = @(SqlLocalDB.exe info | Sort-Object)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the LocalDB instance inventory before tests.' }
+
+          $testArgs = @(
+            'test', 'tests/ECommerce.Api.IntegrationTests', '--configuration', 'Release', '--no-restore',
+            '--logger', 'trx;LogFileName=api-integration.trx', '--results-directory', "$env:GITHUB_WORKSPACE/TestResults/integration",
+            '--', 'xUnit.DiagnosticMessages=true'
+          )
+          dotnet @testArgs
+          $testExit = $LASTEXITCODE
+
+          $after = @(SqlLocalDB.exe info | Sort-Object)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the LocalDB instance inventory after tests.' }
+          if (($before -join [Environment]::NewLine) -ne ($after -join [Environment]::NewLine)) {
+            throw 'The LocalDB instance inventory changed. Check the fixture teardown diagnostics in the test log.'
+          }
+          Write-Output 'Verified that the LocalDB instance inventory is unchanged.'
+          exit $testExit
+      - name: Upload API integration results
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-integration-results
+          path: TestResults/integration/*.trx
+          retention-days: 10
+          if-no-files-found: warn

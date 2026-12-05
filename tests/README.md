@@ -93,6 +93,44 @@ The fixture disposes of the host and clears its database's connection pool befor
 
 For startup failures, first verify `sqllocaldb versions`, `NEXORA_TEST_SQL` in the runner environment, and access to `SqlLocalDB.exe` under the runner's Windows account. Keep the migration or startup exception with the test output. The application starts in process and requires no running Angular app or development API. The checked-in implementation supports Windows LocalDB for this phase. Full browser tests and an external SQL Server runner are future work.
 
+## GitHub Actions CI
+
+[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs Nexora CI on pushes to `main`, development branches such as `develop` or `development/**`, and `feature/**` including `feature/angular-frontend`. It also runs for pull requests targeting `main` and manual dispatches. For same-repository branches with an open pull request to `main`, the routing job lets the pull request run perform the checks. If the lookup fails, the push runs the checks. Obsolete runs are cancelled for the same branch or pull request.
+
+| Job | GitHub-hosted runner | What runs | Artifact |
+| --- | --- | --- | --- |
+| Backend build and unit tests | Ubuntu 24.04 | .NET SDK 10.0.401, NuGet restore and audit, Release solution build, then the Application test project with Coverlet | `backend-unit-results` contains TRX and `coverage.cobertura.xml` |
+| Angular build and tests | Ubuntu 24.04 | Node.js 24.22.3 with npm 11.19.1, `npm ci`, the production build, one Vitest run through `ng test`, and npm advisory checks | `angular-test-results` contains JUnit XML |
+| API integration tests with LocalDB | Windows Server 2025 | .NET SDK 10.0.401, a LocalDB installation check, and the API integration project in Release | `api-integration-results` contains TRX |
+
+The three checks run independently once the routing job completes. npm uses its lockfile for installs and its package download cache. The NuGet cache key uses the runner OS, SDK, and package configuration files. Restore still runs with auditing on a cache hit. The current Angular project has a JUnit reporter and no configured coverage provider or lint script. The build uses the existing production bundle budgets.
+
+The Angular job supplies a temporary Vitest configuration with a 15-second per-test timeout for CI. Local verification hit Vitest's five-second default in several tests that load lazy routes or initialize Angular's TestBed. The job runs each test once and fails on any assertion failure or timeout.
+
+NuGet audits both direct and transitive dependencies. High and Critical findings (NU1903 and NU1904) fail restore. NuGet advisory retrieval errors or missing audit data (NU1900 and NU1905) also fail restore. Low and Moderate findings remain visible as warnings. npm audit fails on High and Critical findings. The checks leave package updates to a separate review.
+
+The Windows job checks `SqlLocalDB.exe versions` and searches the installed SQL Server tools directories if the executable is absent from PATH. The opt-in is scoped to the test execution step. The existing fixture creates and verifies its own private instance and database, applies the migrations, uses synthetic Identity and JWT settings, and removes both resources. The job compares the LocalDB instance inventory before and after execution. Add future API integration cases as xUnit tests in `ECommerce.Api.IntegrationTests` using the existing `NexoraWebApplicationFactory` and `LocalDbDatabase` fixture. The job discovers those cases automatically. The standalone verifiers remain available for manual runs.
+
+Artifacts are retained for 10 days. Failed runs can still upload reports produced before the failure. Use the step logs if setup failed before a report was written. The uploads are limited to test results and Application coverage. COR-08 remains open and the unit job uses `xUnit.Explicit=off`. After the quantity defect is fixed, run the explicit regression and enable it in the standard suite once it passes.
+
+### First hosted run
+
+1. Review the workflow and test the commands locally with the toolchain versions above.
+2. Commit the workflow and this guide, then push your branch. GitHub tests the pushed source, so include any pending application or test changes you want validated in a separate reviewed commit. The first eligible push triggers CI automatically. For a branch with an open pull request to `main`, use that pull request's checks. GitHub exposes manual dispatch once the workflow exists on the default branch. [Manual workflow runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+3. Open **Actions → Nexora CI**, select the run, and inspect the three checks. For a failure, open the job and its first failed step. Use **Re-run jobs → Re-run failed jobs** after a transient issue, or push a correction for a source failure.
+4. Download the reports from the run summary under **Artifacts**. Open the TRX files in a compatible test viewer and use the Cobertura XML for Application coverage.
+5. After a successful pull request run, choose the three substantive check names as required status checks in the repository's branch protection or ruleset, if supported by the GitHub plan.
+
+Run these commands from `feature/angular-frontend` after reviewing the two files.
+
+```powershell
+git add -- .github/workflows/ci.yml tests/README.md
+git commit -m "Add Nexora CI workflow" -- .github/workflows/ci.yml tests/README.md
+git push origin feature/angular-frontend
+```
+
+Private repositories consume their account's included GitHub-hosted runner allowance and can incur charges beyond it. [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+
 ## Remaining verifier coverage
 
 - Checkout's missing, null, and negative input cases, insufficient stock, and acceptance of zero-total orders remain in its console verifier. The Application suite covers discount rounding and calculations that produce a zero price. Port the remaining checkout contracts to API tests.
