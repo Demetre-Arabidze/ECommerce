@@ -41,22 +41,30 @@ public sealed class CatalogAddressReviewDtoTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ProductRequests_Cor04_AllowDtoSizedNameNullDescriptionAndFractionalCentPrice(bool update)
+    [InlineData(false, 151, "", 1999, "Name")]
+    [InlineData(true, 151, "", 1999, "Name")]
+    [InlineData(false, 150, null, 1999, "Description")]
+    [InlineData(true, 150, null, 1999, "Description")]
+    [InlineData(false, 150, "", 19995, "Price")]
+    [InlineData(true, 150, "", 19995, "Price")]
+    [InlineData(false, 150, "  ", 19990, null)]
+    [InlineData(true, 150, "  ", 19990, null)]
+    public void ProductRequests_Cor04_ValidateTrimmedStorageFields(bool update, int nameLength, string? description,
+        int priceInThousandths, string? invalid)
     {
-        var name = new string('P', 200);
-        object request = update
-            ? new UpdateProductDto { Name = name, CategoryId = 1, Price = 19.995m, Status = ProductStatus.Active }
-            : new CreateProductDto { Name = name, CategoryId = 1, Price = 19.995m };
+        CreateProductDto request = update ? new UpdateProductDto { Status = ProductStatus.Active } : new CreateProductDto();
+        request.Name = $"  {new string('P', nameLength)}  ";
+        request.Description = description;
+        request.CategoryId = 1;
+        request.Price = priceInThousandths / 1000m;
 
-        Assert.Empty(InvalidFields(request));
+        Assert.Equal(invalid is null ? [] : [invalid], InvalidFields(request));
     }
 
     [Fact]
     public void CreateProductDto_RejectsOutOfRangeFields()
     {
-        var request = new CreateProductDto { Name = new string('P', 201), CategoryId = 0, Price = 0m, MinimumStock = -1 };
+        var request = new CreateProductDto { Name = new string('P', 151), Description = "", CategoryId = 0, Price = 0m, MinimumStock = -1 };
 
         Assert.Equal(new[] { "CategoryId", "MinimumStock", "Name", "Price" }, InvalidFields(request));
     }
@@ -64,31 +72,24 @@ public sealed class CatalogAddressReviewDtoTests
     [Fact]
     public void UpdateProductDto_RejectsUndefinedStatus()
     {
-        var request = new UpdateProductDto { Name = "Product", CategoryId = 1, Price = 19.99m, Status = (ProductStatus)99 };
+        var request = new UpdateProductDto { Name = "Product", Description = "", CategoryId = 1, Price = 19.99m, Status = (ProductStatus)99 };
 
         Assert.Equal(new[] { nameof(UpdateProductDto.Status) }, InvalidFields(request));
     }
 
     [Theory]
-    [InlineData(501, true)]
-    [InlineData(2048, true)]
-    [InlineData(2049, false)]
-    public void ImageUrl_Cor04_UsesDtoLimitOnProductAndCategoryRequests(int length, bool valid)
+    [InlineData(500, true, true)]
+    [InlineData(501, false, true)]
+    [InlineData(2048, false, true)]
+    [InlineData(2049, false, false)]
+    public void ImageUrl_Cor04_UsesProductStorageLimitAndPreservesCategoryRules(int length, bool validProduct, bool validCategory)
     {
         const string prefix = "https://example.test/";
         var url = prefix + new string('a', length - prefix.Length);
 
-        object[] requests =
-        [
-            new AddProductImageDto { ImageUrl = url, DisplayOrder = 1 },
-            new CreateCategoryDto { Name = "Audio", ImageUrl = url },
-            new UpdateCategoryDto { Name = "Audio", ImageUrl = url }
-        ];
-
-        foreach (var request in requests)
-        {
-            Assert.Equal(valid ? [] : new[] { "ImageUrl" }, InvalidFields(request));
-        }
+        Assert.Equal(validProduct ? [] : ["ImageUrl"], InvalidFields(new AddProductImageDto { ImageUrl = $" {url} ", DisplayOrder = 1 }));
+        Assert.Equal(validCategory ? [] : ["ImageUrl"], InvalidFields(new CreateCategoryDto { Name = "Audio", ImageUrl = url }));
+        Assert.Equal(validCategory ? [] : ["ImageUrl"], InvalidFields(new UpdateCategoryDto { Name = "Audio", ImageUrl = url }));
     }
 
     [Fact]

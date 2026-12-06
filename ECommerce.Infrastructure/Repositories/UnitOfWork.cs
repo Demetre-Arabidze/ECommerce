@@ -1,6 +1,7 @@
 using ECommerce.Application.Contracts.Repositories;
 using ECommerce.Infrastructure.Data;
 using ECommerce.Application.Exceptions;
+using ECommerce.Domain.Entities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -73,7 +74,22 @@ namespace ECommerce.Infrastructure.Repositories
             ExecuteContentionAwareAsync("Address update", operation, IsolationLevel.ReadCommitted, $"NexoraAddresses:{userId}");
 
         public Task ExecuteCategoryMutationAsync(Func<Task> operation) =>
-            ExecuteContentionAwareAsync("Category hierarchy update", operation, IsolationLevel.Serializable, "NexoraCategoryHierarchy");
+            ExecuteContentionAwareAsync("Category hierarchy update", async () =>
+            {
+                try
+                {
+                    await operation();
+                }
+                catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 547 } sql
+                    && sql.Message.Contains("FK_Discounts_Categories_CategoryId", StringComparison.Ordinal))
+                {
+                    _logger.LogWarning("Category mutation conflicted with the discount category foreign key (SQL 547).");
+                    var deletingCategory = exception.Entries.Any(entry => entry is { Entity: Category, State: EntityState.Deleted });
+                    throw new ConflictException(deletingCategory
+                        ? "Cannot delete a category that is referenced by discounts."
+                        : "The selected category is no longer available. Refresh and try again.");
+                }
+            }, IsolationLevel.Serializable, "NexoraCategoryHierarchy");
 
         public Task ExecuteProductImageMutationAsync(int productId, Func<Task> operation) =>
             ExecuteContentionAwareAsync("Product image update", operation, IsolationLevel.ReadCommitted, $"NexoraProductImages:{productId}");

@@ -25,6 +25,9 @@ namespace ECommerce.Infrastructure.Repositories
                 .AnyAsync(p => p.CategoryId == categoryId);
         }
 
+        public Task<bool> HasDiscountsAsync(int categoryId) =>
+            _context.Discounts.AnyAsync(discount => discount.CategoryId == categoryId);
+
         public async Task<int?> GetParentIdAsync(int categoryId)
         {
             return await _context.Categories

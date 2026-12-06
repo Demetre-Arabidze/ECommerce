@@ -4,6 +4,7 @@ using ECommerce.Api.IntegrationTests.Infrastructure;
 using ECommerce.Application.DTOs.Categories;
 using ECommerce.Application.DTOs.Discounts;
 using ECommerce.Application.DTOs.Products;
+using ECommerce.Domain.Entities;
 using ECommerce.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +13,7 @@ namespace ECommerce.Api.IntegrationTests;
 [Collection(ApiCollection.Name)]
 public sealed class CatalogIntegrityTests(ApiFixture fixture)
 {
-    [Fact(Explicit = true)]
+    [Fact]
     public async Task Cor05_DiscountReferencedCategoryDeletionReturnsConflictAndKeepsBothRecords()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -31,15 +32,101 @@ public sealed class CatalogIntegrityTests(ApiFixture fixture)
 
         fixture.Diagnostics.Drain();
         using var response = await admin.DeleteAsync($"/api/categories/{category.Id}", ct);
-        var message = await response.ReadErrorMessageAsync();
-        TestContext.Current.TestOutputHelper?.WriteLine(
-            $"Delete returned {(int)response.StatusCode}. Message: {message}");
+        await response.ExpectErrorAsync(HttpStatusCode.Conflict, "Cannot delete a category that is referenced by discounts.");
         ReportSqlErrors();
 
         await using var db = fixture.OpenVerificationContext();
         Assert.True(await db.Categories.AnyAsync(row => row.Id == category.Id, ct));
         Assert.Equal(category.Id, await db.Discounts.Where(row => row.Id == discount.Id).Select(row => row.CategoryId).SingleAsync(ct));
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cor05_CategoryDeletionAndDiscountCreationCannotBothCommit()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var admin = await fixture.SignInAsync("Admin");
+        using var manager = await fixture.SignInAsync("StoreManager");
+        var category = await CreateCategoryAsync(admin);
+        var starts = DateTimeOffset.UtcNow.AddDays(1);
+        var request = new SaveDiscountDto
+        {
+            Name = $"Synthetic discount {category.Id}",
+            CategoryId = category.Id,
+            Type = DiscountType.Percentage,
+            Value = 10m,
+            StartDate = starts,
+            EndDate = starts.AddDays(1)
+        };
+
+        var outcome = await fixture.AtShoppingLockAsync(async token =>
+        {
+            var response = await admin.DeleteAsync($"/api/categories/{category.Id}", token);
+            if (response.StatusCode == HttpStatusCode.Conflict)
+                await response.ExpectErrorAsync(HttpStatusCode.Conflict, "Cannot delete a category that is referenced by discounts.");
+            return response;
+        }, async token =>
+        {
+            var response = await manager.PostAsJsonAsync("/api/discounts", request, token);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                await response.ExpectErrorAsync(HttpStatusCode.NotFound, "Category not found.");
+            return response;
+        });
+
+        await using var db = fixture.OpenVerificationContext();
+        var exists = await db.Categories.AnyAsync(row => row.Id == category.Id, ct);
+        var discounts = await db.Discounts.AsNoTracking().Where(row => row.Name == request.Name).ToListAsync(ct);
+        if (outcome.First == HttpStatusCode.NoContent)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, outcome.Second);
+            Assert.False(exists);
+            Assert.Empty(discounts);
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.Conflict, outcome.First);
+            Assert.Equal(HttpStatusCode.Created, outcome.Second);
+            Assert.True(exists);
+            Assert.Equal(category.Id, Assert.Single(discounts).CategoryId);
+        }
+    }
+
+    [Fact]
+    public async Task Cor05_CategoryDeletionTranslatesDiscountForeignKeyViolationAndRollsBack()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var admin = await fixture.SignInAsync("Admin");
+        var category = await CreateCategoryAsync(admin);
+        var injected = false;
+        fixture.Probes.BeforeSave = async (db, token) =>
+        {
+            if (!db.ChangeTracker.Entries<Category>().Any(entry =>
+                    entry.Entity.Id == category.Id && entry.State == EntityState.Deleted))
+                return;
+
+            Assert.NotNull(db.Database.CurrentTransaction);
+            // Insert after the application check in the same transaction to force the real SQL FK violation.
+            var starts = DateTime.UtcNow.AddDays(1);
+            Assert.Equal(1, await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO [Discounts] ([Name], [Type], [Value], [CategoryId], [StartDate], [EndDate], [IsActive], [CreatedAt])
+                VALUES ({"Synthetic FK probe"}, {(int)DiscountType.Percentage}, {10m}, {category.Id},
+                    {starts}, {starts.AddDays(1)}, {true}, {starts})
+                """, token));
+            injected = true;
+        };
+        try
+        {
+            using var response = await admin.DeleteAsync($"/api/categories/{category.Id}", ct);
+            await response.ExpectErrorAsync(HttpStatusCode.Conflict, "Cannot delete a category that is referenced by discounts.");
+        }
+        finally
+        {
+            fixture.Probes.BeforeSave = null;
+        }
+
+        Assert.True(injected);
+        await using var verification = fixture.OpenVerificationContext();
+        Assert.True(await verification.Categories.AnyAsync(row => row.Id == category.Id, ct));
+        Assert.False(await verification.Discounts.AnyAsync(row => row.CategoryId == category.Id, ct));
     }
 
     [Fact]

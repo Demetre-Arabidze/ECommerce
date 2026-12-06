@@ -230,16 +230,24 @@ describe('Staff product and category management', () => {
     expect(shell.textContent).toContain('Enter 2–150 characters');
     expect(shell.querySelector('[formControlName="stock"], [formControlName="status"]')).toBeNull();
     http.expectNone({ method: 'POST', url: products });
-    set(shell, 'name', ' New headphones ');
-    set(shell, 'price', '120.50');
+    const boundaryName = 'N'.repeat(150);
+    const boundaryBrand = 'B'.repeat(100);
+    set(shell, 'name', `  ${boundaryName}  `);
+    set(shell, 'brand', `  ${boundaryBrand}  `);
+    set(shell, 'price', '120.505');
     select(shell, 'categoryId', 'Audio');
+    submit(shell);
+    harness.detectChanges();
+    expect(shell.textContent).toContain('with at most two decimal places');
+    http.expectNone({ method: 'POST', url: products });
+    set(shell, 'price', '120.50');
     submit(shell);
     submit(shell);
     const request = http.expectOne({ method: 'POST', url: products });
     expect(request.request.body).toEqual({
-      name: 'New headphones',
+      name: boundaryName,
       price: 120.5,
-      brand: null,
+      brand: boundaryBrand,
       description: '',
       categoryId: 1,
       minimumStock: 0,
@@ -336,20 +344,23 @@ describe('Staff product and category management', () => {
     await settle(harness);
     expect(shell.textContent).toContain('HTTP or HTTPS');
     http.expectNone({ method: 'POST', url: products + '/17/images' });
-    set(shell, 'imageUrl', 'https://example.test/new.jpg');
+    const urlPrefix = 'https://example.test/';
+    const boundaryUrl = urlPrefix + 'x'.repeat(500 - urlPrefix.length);
+    set(shell, 'imageUrl', boundaryUrl + 'x');
+    submit(shell);
+    http.expectNone({ method: 'POST', url: products + '/17/images' });
+    set(shell, 'imageUrl', `  ${boundaryUrl}  `);
     set(shell, 'displayOrder', '3');
     action(shell, 'Preview image').click();
     harness.detectChanges();
-    expect(shell.querySelector('.preview img')?.getAttribute('src')).toBe(
-      'https://example.test/new.jpg',
-    );
+    expect(shell.querySelector('.preview img')?.getAttribute('src')).toBe(boundaryUrl);
     submit(shell);
     const add = http.expectOne({ method: 'POST', url: products + '/17/images' });
-    expect(add.request.body).toEqual({ imageUrl: 'https://example.test/new.jpg', displayOrder: 3 });
+    expect(add.request.body).toEqual({ imageUrl: boundaryUrl, displayOrder: 3 });
     const created = {
       ...alternative,
       id: 7,
-      imageUrl: 'https://example.test/new.jpg',
+      imageUrl: boundaryUrl,
       displayOrder: 3,
     };
     add.flush(created, { status: 201, statusText: 'Created' });

@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, ValidatorFn } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -70,8 +70,8 @@ export class StaffProductEditor {
   });
   protected readonly form = this.builder.group({
     name: this.builder.nonNullable.control('', requiredText(2, 150)),
-    description: this.builder.nonNullable.control('', Validators.maxLength(2000)),
-    brand: this.builder.nonNullable.control('', Validators.maxLength(100)),
+    description: this.builder.nonNullable.control('', requiredText(0, 2000)),
+    brand: this.builder.nonNullable.control('', requiredText(0, 100)),
     price: this.builder.control<number | null>(null, productPrice),
     categoryId: this.builder.control<number | null>(null, integer(1)),
     minimumStock: this.builder.control<number | null>(0, integer(0)),
@@ -140,7 +140,6 @@ export class StaffProductEditor {
       this.confirmation.set('deactivate');
       return;
     }
-    // Product.Description is required in SQL even though the request DTO permits null.
     const payload: CreateProductDto = {
       name: name.trim(),
       brand: optionalText(brand),

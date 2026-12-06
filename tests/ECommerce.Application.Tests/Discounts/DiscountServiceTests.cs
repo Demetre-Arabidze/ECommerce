@@ -26,6 +26,7 @@ public sealed class DiscountServiceTests
 
     public DiscountServiceTests()
     {
+        _unitOfWork.ExecuteCategoryMutationAsync(Arg.Any<Func<Task>>()).Returns(call => call.Arg<Func<Task>>()());
         var config = new TypeAdapterConfig();
         new MappingConfig().Register(config);
         _service = new DiscountService(_discounts, _products, _categories, _unitOfWork, new Mapper(config));

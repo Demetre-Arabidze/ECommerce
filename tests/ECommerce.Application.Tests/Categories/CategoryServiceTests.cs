@@ -170,15 +170,19 @@ public sealed class CategoryServiceTests
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task DeleteAsync_WithChildrenOrProducts_ConflictsBeforeWriting(bool children, bool products)
+    [InlineData(true, false, false, "Cannot delete a category that has subcategories.")]
+    [InlineData(false, true, false, "Cannot delete a category that contains products.")]
+    [InlineData(false, false, true, "Cannot delete a category that is referenced by discounts.")]
+    public async Task DeleteAsync_WithDependencies_ConflictsBeforeWriting(
+        bool children, bool products, bool discounts, string message)
     {
         _categories.GetByIdAsync(Id).Returns(new Category { Id = Id });
         _categories.HasSubcategoriesAsync(Id).Returns(children);
         _categories.HasProductsAsync(Id).Returns(products);
+        _categories.HasDiscountsAsync(Id).Returns(discounts);
 
-        await Assert.ThrowsAsync<ConflictException>(() => _service.DeleteAsync(Id));
+        var conflict = await Assert.ThrowsAsync<ConflictException>(() => _service.DeleteAsync(Id));
+        Assert.Equal(message, conflict.Message);
         await AssertNoWritesAsync();
     }
 

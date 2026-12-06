@@ -58,18 +58,18 @@ namespace ECommerce.Application.Services
         public async Task<DiscountDto> CreateAsync(
             SaveDiscountDto request)
         {
-            await ValidateRequestAsync(request);
-
             var discount = new Discount
             {
                 CreatedAt = DateTime.UtcNow
             };
 
-            ApplyRequest(discount, request);
-
-            await _discountRepository.AddAsync(discount);
-
-            await _unitOfWork.SaveChangesAsync();
+            await ExecuteTargetMutationAsync(request, async () =>
+            {
+                await ValidateRequestAsync(request);
+                ApplyRequest(discount, request);
+                await _discountRepository.AddAsync(discount);
+                await _unitOfWork.SaveChangesAsync();
+            });
 
             return await GetByIdAsync(discount.Id);
         }
@@ -79,22 +79,20 @@ namespace ECommerce.Application.Services
             int id,
             SaveDiscountDto request)
         {
-            var discount = await _discountRepository
-                .GetByIdAsync(id);
-
-            if (discount == null)
+            await ExecuteTargetMutationAsync(request, async () =>
             {
-                throw new NotFoundException("Discount not found.");
-            }
-
-            await ValidateRequestAsync(request);
-
-            ApplyRequest(discount, request);
-
-            await _unitOfWork.SaveChangesAsync();
+                var discount = await _discountRepository.GetByIdAsync(id)
+                    ?? throw new NotFoundException("Discount not found.");
+                await ValidateRequestAsync(request);
+                ApplyRequest(discount, request);
+                await _unitOfWork.SaveChangesAsync();
+            });
 
             return await GetByIdAsync(id);
         }
+
+        private Task ExecuteTargetMutationAsync(SaveDiscountDto request, Func<Task> operation) =>
+            request.CategoryId.HasValue ? _unitOfWork.ExecuteCategoryMutationAsync(operation) : operation();
 
         // DELETE
         public async Task DeleteAsync(int id)

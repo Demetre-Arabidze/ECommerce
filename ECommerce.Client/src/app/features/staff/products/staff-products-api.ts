@@ -32,7 +32,7 @@ export function sameStaffProductQuery(
 
 export interface CreateProductDto {
   readonly name: string;
-  readonly description: string | null;
+  readonly description: string;
   readonly brand: string | null;
   readonly price: number;
   readonly categoryId: number;

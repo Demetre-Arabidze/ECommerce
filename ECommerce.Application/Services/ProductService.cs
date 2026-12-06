@@ -6,6 +6,7 @@ using ECommerce.Application.Exceptions;
 using ECommerce.Domain.Entities;
 using ECommerce.Domain.Enums;
 using MapsterMapper;
+using System.ComponentModel.DataAnnotations;
 
 namespace ECommerce.Application.Services
 {
@@ -165,20 +166,17 @@ namespace ECommerce.Application.Services
         public async Task<ProductDto> CreateAsync(
             CreateProductDto request)
         {
-            ValidateProduct(
-                request.Name,
-                request.Price,
-                request.MinimumStock);
+            ValidateRequest(request);
 
             await ValidateCategoryAsync(request.CategoryId);
 
             var product = new Product
             {
-                Name = request.Name.Trim(),
-                Description = request.Description?.Trim(),
+                Name = request.Name,
+                Description = request.Description!,
                 Price = request.Price,
                 CategoryId = request.CategoryId,
-                Brand = request.Brand?.Trim(),
+                Brand = request.Brand,
                 Stock = 0,
                 MinimumStock = request.MinimumStock,
                 Status = ProductStatus.Active,
@@ -208,25 +206,16 @@ namespace ECommerce.Application.Services
                 throw new NotFoundException("Product not found.");
             }
 
-            ValidateProduct(
-                request.Name,
-                request.Price,
-                request.MinimumStock);
-
-            if (!Enum.IsDefined(request.Status))
-            {
-                throw new BadRequestException(
-                    "Invalid product status.");
-            }
+            ValidateRequest(request);
 
             await ValidateCategoryAsync(request.CategoryId);
 
             // Update product properties
-            product.Name = request.Name.Trim();
-            product.Description = request.Description?.Trim();
+            product.Name = request.Name;
+            product.Description = request.Description!;
             product.Price = request.Price;
             product.CategoryId = request.CategoryId;
-            product.Brand = request.Brand?.Trim();
+            product.Brand = request.Brand;
             product.MinimumStock = request.MinimumStock;
             product.Status = request.Status;
             product.UpdatedAt = DateTime.UtcNow;
@@ -288,28 +277,12 @@ namespace ECommerce.Application.Services
             }
         }
 
-        // VALIDATE PRODUCT DATA
-        private static void ValidateProduct(
-            string name,
-            decimal price,
-            int minimumStock)
-        {   
-            if (string.IsNullOrWhiteSpace(name))
+        private static void ValidateRequest(object request)
+        {
+            var results = new List<ValidationResult>();
+            if (!Validator.TryValidateObject(request, new ValidationContext(request), results, validateAllProperties: true))
             {
-                throw new BadRequestException(
-                    "Product name cannot be empty.");
-            }
-
-            if (price <= 0)
-            {
-                throw new BadRequestException(
-                    "Product price must be greater than zero.");
-            }
-
-            if (minimumStock < 0)
-            {
-                throw new BadRequestException(
-                    "Minimum stock cannot be negative.");
+                throw new BadRequestException(string.Join(" ", results.Select(result => result.ErrorMessage)));
             }
         }
 
@@ -339,16 +312,13 @@ namespace ECommerce.Application.Services
             {
                 await ValidateProductExistsAsync(productId);
 
-                if (string.IsNullOrWhiteSpace(request.ImageUrl))
-                {
-                    throw new BadRequestException("Image URL cannot be empty.");
-                }
+                ValidateRequest(request);
 
                 var images = await _productRepository.GetImagesAsync(productId);
                 image = new ProductImage
                 {
                     ProductId = productId,
-                    ImageUrl = request.ImageUrl.Trim(),
+                    ImageUrl = request.ImageUrl,
                     DisplayOrder = request.DisplayOrder,
                     IsPrimary = images.Count == 0
                 };

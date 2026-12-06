@@ -126,6 +126,12 @@ namespace ECommerce.Application.Services
                         "Cannot delete a category that contains products.");
                 }
 
+                if (await _categoryRepository.HasDiscountsAsync(id))
+                {
+                    throw new ConflictException(
+                        "Cannot delete a category that is referenced by discounts.");
+                }
+
                 _categoryRepository.Delete(category);
                 await _unitOfWork.SaveChangesAsync();
             });

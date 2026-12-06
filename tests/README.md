@@ -102,8 +102,8 @@ The collection runs test cases serially. Each race uses independent HTTP request
 | --- | --- |
 | COR-02 | Before Phase 9.7.7A, concurrent creation and same-product inserts could return HTTP 500 with SQL error 2601, and two successful cart increments could leave only one increment persisted. The five affected cases now pass in the standard suite. Concurrent duplicate wishlist additions return one success and one HTTP 409. |
 | COR-03 | Phase 9.7.6 promoted the final-unit checkout regression with HTTP 201/409. Phase 9.7.7B promoted the remaining regressions for stock-out, cancellation, first-address creation, and switching the default. |
-| COR-04 | A 151-character product name and a 501-character image URL returned 500 with SQL truncation error 2628. A null description returned 500 with SQL error 515. None of those three requests persisted a row. A price of 19.995 returned 201 and was stored as 20.00. The 150-character name, 500-character URL, and maximum product DTO price of 999,999,999.99 were accepted and stored exactly. A price one cent higher returned 400. |
-| COR-05 | Deleting a category referenced only by a discount returned 500 with the application error envelope and SQL foreign-key error 547. The category and discount both remained. |
+| COR-04 | Phase 9.7.8A promoted coverage for the 151-character product name, 501-character image URL, null description, and fractional-cent price. These inputs now return field-level HTTP 400 errors before persistence. Stored boundary values are verified for creation and updates. |
+| COR-05 | Phase 9.7.8A promoted the discount-reference regression. Deleting a category referenced by a discount now returns HTTP 409 and preserves both records. |
 | COR-06 | Phase 9.7.7C promoted the reparenting regression with HTTP 200/409 and exactly one committed parent change. Phase 9.7.7D promoted concurrent primary selection with HTTP 204/204 and exactly one committed primary. |
 | COR-07 | Before Phase 9.7.5, a failed Identity result triggered compensating deletion after the account committed. An exception left a roleless user and the retry returned 409. Phase 9.7.5 resolved both paths with a registration transaction and verified rollback in the standard suite. |
 | COR-08 | Adding one item to a cart already containing `int.MaxValue` units returned 500 during response serialization. A GET also returned 500. Both quantities had committed, even though the two-line total of 21,474,836.48 fit the checkout money contract and checkout using that total succeeded. The order subtotal guard still rejected values beyond `decimal(18,2)` before writing. |
@@ -183,7 +183,7 @@ dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQua
 
 Category creation, updates, and deletion acquire the same exclusive SQL application lock before reading category or ancestor rows. The transaction owns the lock and waits up to five seconds to acquire it. A single hierarchy-wide lock coordinates moves between branches. Serializable isolation keeps the deletion checks for children and products consistent through commit. The existing contention handling returns HTTP 409 for lock contention or a confirmed pre-commit deadlock rollback. [SQL Server application locks](https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-getapplock-transact-sql?view=sql-server-ver16) · [SQL Server transaction isolation](https://learn.microsoft.com/en-us/sql/t-sql/statements/set-transaction-isolation-level-transact-sql?view=sql-server-ver16)
 
-The promoted reparenting regression synchronizes both requests before lock acquisition and checks the exact committed parent IDs. The focused cases also verify that child creation and deletion of its proposed parent cannot both commit, that valid moves and roots are allowed, and that a pre-existing cycle is rejected without changing the original rows. Discount-referenced deletion (COR-05) remains explicit.
+The promoted reparenting regression synchronizes both requests before lock acquisition and checks the exact committed parent IDs. The focused cases also verify that child creation and deletion of its proposed parent cannot both commit, that valid moves and roots are allowed, and that a pre-existing cycle is rejected without changing the original rows.
 
 ```powershell
 $env:NEXORA_TEST_SQL = 'LocalDB'
@@ -222,6 +222,19 @@ dotnet ef migrations script 20261206005215_AddCheckoutIdempotency 20261206135515
 ```
 
 For manual acceptance on an isolated test catalog, add a first image and verify that it is primary. Add two more with different display orders, choose a new primary, and reload to verify that only the selection is primary. Delete it and verify that the next image by display order becomes primary. Remove the remaining images and verify that the list is empty. Use two staff sessions to select different primaries on the same product, then reload to verify that only one is primary.
+
+## Phase 9.7.8A product validation and category deletion
+
+Product creation and updates share the same request validation. The API and Application check name length (2–150), description length (up to 2,000), and brand length (up to 100) after trimming. The description must be supplied and can be empty. Product image URLs are trimmed before the 500-character check and must use HTTP or HTTPS without embedded credentials. The staff forms validate the normalized values. The existing product price range of 0.01 to 999,999,999.99 fits within SQL Server's `decimal(18,2)`. Values with nonzero digits beyond cents return HTTP 400. Discount values already enforce the storage precision, and checkout compares the expected total to its calculated total before writing. [ASP.NET Core model validation](https://learn.microsoft.com/en-us/aspnet/core/mvc/models/validation?view=aspnetcore-10.0)
+
+Category deletion checks discount references inside the existing locked transaction, and discount creation or updates with a category target acquire the same lock before validating the target. The race can commit the discount and reject deletion with HTTP 409, or commit deletion and reject the new discount with HTTP 404. The database foreign key remains restrictive. Infrastructure only translates SQL 547 for the discount-to-category constraint in this transaction path. A test forces that exact constraint violation and verifies rollback. [SQL Server foreign keys](https://learn.microsoft.com/en-us/sql/relational-databases/tables/primary-and-foreign-key-constraints?view=sql-server-ver16)
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~CatalogValidationTests|FullyQualifiedName~CatalogIntegrityTests|FullyQualifiedName~ProductImageIntegrityTests' -- xUnit.Explicit=off xUnit.DiagnosticMessages=true
+cd ECommerce.Client
+npm test -- --watch=false --include=src/app/features/staff/staff-catalog.spec.ts --include=src/app/features/staff/discounts/discounts.spec.ts
+```
 
 ## GitHub Actions CI
 

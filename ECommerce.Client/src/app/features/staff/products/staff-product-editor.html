@@ -99,7 +99,6 @@
             >Name
             <input
               formControlName="name"
-              maxlength="150"
               required
               [attr.aria-invalid]="form.controls.name.touched && form.controls.name.invalid"
             />
@@ -107,7 +106,16 @@
               <small class="invalid">Enter 2–150 characters.</small>
             }
           </label>
-          <label class="field">Brand <input formControlName="brand" maxlength="100" /></label>
+          <label class="field">
+            Brand
+            <input
+              formControlName="brand"
+              [attr.aria-invalid]="form.controls.brand.touched && form.controls.brand.invalid"
+            />
+            @if (form.controls.brand.touched && form.controls.brand.invalid) {
+              <small class="invalid">Enter up to 100 characters.</small>
+            }
+          </label>
           <label class="field"
             >Category
             <select formControlName="categoryId" required>
@@ -167,7 +175,14 @@
           }
           <label class="field wide"
             >Description
-            <textarea formControlName="description" rows="4" maxlength="2000"></textarea>
+            <textarea
+              formControlName="description"
+              rows="4"
+              [attr.aria-invalid]="form.controls.description.touched && form.controls.description.invalid"
+            ></textarea>
+            @if (form.controls.description.touched && form.controls.description.invalid) {
+              <small class="invalid">Enter up to 2,000 characters.</small>
+            }
           </label>
         </div>
         <div class="actions">

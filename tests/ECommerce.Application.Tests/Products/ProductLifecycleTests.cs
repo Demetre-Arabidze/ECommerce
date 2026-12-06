@@ -36,21 +36,24 @@ public sealed class ProductLifecycleTests
         });
     }
 
-    [Fact]
-    public async Task CreateAsync_Cor04_PassesUnalignedCatalogFieldsToPersistence()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateOrUpdate_Cor04_RejectsFractionalCentsBeforeWriting(bool update)
     {
-        var request = CreateRequest();
-        request.Name = new string('N', 151);
-        request.Description = null;
-        request.Price = 19.995m;
-        var capture = ArrangeCreate();
+        var entity = Product(ProductId);
+        _fixture.Products.GetWithCategoryByIdAsync(ProductId).Returns(entity);
+        var original = (entity.Name, entity.Price, entity.UpdatedAt);
+        var create = CreateRequest();
+        var edit = UpdateRequest();
+        create.Price = edit.Price = 19.995m;
 
-        await _fixture.Service.CreateAsync(request);
-
-        var entity = capture();
-        Assert.Equal(151, entity.Name.Length);
-        Assert.Null(entity.Description);
-        Assert.Equal(19.995m, entity.Price);
+        var error = await Assert.ThrowsAsync<BadRequestException>(() => update
+            ? _fixture.Service.UpdateAsync(ProductId, edit)
+            : _fixture.Service.CreateAsync(create));
+        Assert.Contains("two decimal places", error.Message);
+        Assert.Equal(original, (entity.Name, entity.Price, entity.UpdatedAt));
+        await _fixture.AssertNoWritesAsync();
     }
 
     [Theory]

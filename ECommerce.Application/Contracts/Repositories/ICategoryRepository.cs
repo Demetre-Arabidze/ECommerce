@@ -8,6 +8,8 @@ namespace ECommerce.Application.Contracts.Repositories
 
         Task<bool> HasProductsAsync(int categoryId);
 
+        Task<bool> HasDiscountsAsync(int categoryId);
+
         Task<int?> GetParentIdAsync(int categoryId);
     }
 }
