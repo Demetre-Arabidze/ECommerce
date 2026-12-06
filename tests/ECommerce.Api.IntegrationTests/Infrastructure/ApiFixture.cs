@@ -18,6 +18,9 @@ public sealed class ApiFixture : IAsyncLifetime
     private readonly LocalDbDatabase _database = new();
     private NexoraWebApplicationFactory? _factory;
 
+    internal DatabaseProbes Probes { get; } = new();
+    internal SqlDiagnostics Diagnostics { get; } = new();
+
     public async ValueTask InitializeAsync()
     {
         try
@@ -56,7 +59,7 @@ public sealed class ApiFixture : IAsyncLifetime
         }
 
         await _database.VerifyOwnershipAsync();
-        _factory = new NexoraWebApplicationFactory(_database.ConnectionString);
+        _factory = new NexoraWebApplicationFactory(_database.ConnectionString, Probes, Diagnostics);
         if (!_factory.Services.GetRequiredService<IHostEnvironment>().IsEnvironment(NexoraWebApplicationFactory.TestEnvironment))
         {
             throw new InvalidOperationException("Unexpected API test host environment.");

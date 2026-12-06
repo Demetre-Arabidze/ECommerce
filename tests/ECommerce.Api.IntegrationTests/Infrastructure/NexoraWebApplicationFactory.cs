@@ -1,15 +1,21 @@
 using System.Security.Cryptography;
+using ECommerce.Application.Contracts.Repositories;
+using ECommerce.Infrastructure.Data;
+using ECommerce.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace ECommerce.Api.IntegrationTests.Infrastructure;
 
-internal sealed class NexoraWebApplicationFactory(string connectionString) : WebApplicationFactory<Program>
+internal sealed class NexoraWebApplicationFactory(
+    string connectionString, DatabaseProbes probes, SqlDiagnostics diagnostics) : WebApplicationFactory<Program>
 {
     internal const string TestEnvironment = "IntegrationTesting";
 
@@ -43,8 +49,15 @@ internal sealed class NexoraWebApplicationFactory(string connectionString) : Web
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.ConfigureLogging(logging => logging.ClearProviders());
-        builder.ConfigureServices(services => services.AddDataProtection().UseEphemeralDataProtectionProvider());
+        builder.ConfigureLogging(logging => logging.ClearProviders().AddProvider(diagnostics));
+        builder.ConfigureServices(services =>
+        {
+            services.AddDataProtection().UseEphemeralDataProtectionProvider();
+            services.AddSingleton(probes);
+            services.AddDbContext<ApplicationDbContext>(options => options.AddInterceptors(probes));
+            services.Replace(ServiceDescriptor.Scoped<IInventoryRepository, ObservedInventoryRepository>());
+            services.Replace(ServiceDescriptor.Scoped<UserManager<ApplicationUser>, ObservedUserManager>());
+        });
     }
 
     internal HttpClient CreateApiClient() => CreateClient(new WebApplicationFactoryClientOptions

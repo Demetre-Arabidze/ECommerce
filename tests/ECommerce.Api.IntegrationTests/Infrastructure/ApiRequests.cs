@@ -103,13 +103,18 @@ internal static class ApiRequests
     internal static async Task ExpectErrorAsync(this HttpResponseMessage response, HttpStatusCode expected, string message)
     {
         Assert.Equal(expected, response.StatusCode);
+        Assert.Equal(message, await response.ReadErrorMessageAsync());
+    }
+
+    internal static async Task<string?> ReadErrorMessageAsync(this HttpResponseMessage response)
+    {
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
         Assert.Equal(new[] { "Data", "Errors", "Message", "Success" }, body.RootElement.EnumerateObject().Select(item => item.Name).Order());
         Assert.False(body.RootElement.GetProperty("Success").GetBoolean());
-        Assert.Equal(message, body.RootElement.GetProperty("Message").GetString());
         Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("Data").ValueKind);
         Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("Errors").ValueKind);
+        return body.RootElement.GetProperty("Message").GetString();
     }
 
     internal static async Task ExpectChallengeAsync(this HttpResponseMessage response)

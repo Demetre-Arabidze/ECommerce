@@ -1,7 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using ECommerce.Application.DTOs.Adresses;
+using ECommerce.Application.DTOs.Auth;
+using ECommerce.Application.DTOs.Cart;
 using ECommerce.Application.DTOs.Categories;
+using ECommerce.Application.DTOs.Inventory;
+using ECommerce.Application.DTOs.Orders;
 using ECommerce.Application.DTOs.Products;
 using ECommerce.Domain.Enums;
 
@@ -43,14 +47,55 @@ internal static class TestData
     }
 
     internal static Task<AddressDto> CreateAddressAsync(this HttpClient customer) =>
-        customer.PostAsync<AddressDto>("/api/addresses", new CreateAddressDto
+        customer.PostAsync<AddressDto>("/api/addresses", AddressRequest(isDefault: true), HttpStatusCode.Created);
+
+    internal static CreateAddressDto AddressRequest(bool isDefault = false, string line = "12 Integration Lane") =>
+        new()
         {
             RecipientName = "Synthetic Recipient",
-            AddressLine = "12 Integration Lane",
+            AddressLine = line,
             City = "Test City",
             PostalCode = "00001",
             Country = "Georgia",
             PhoneNumber = "+1 202 555 0100",
-            IsDefault = true
-        }, HttpStatusCode.Created);
+            IsDefault = isDefault
+        };
+
+    internal static async Task<ProductDto> StockedProductAsync(this HttpClient staff, string purpose,
+        int stock = 8, decimal price = 19.99m)
+    {
+        var product = await staff.CreateProductAsync(purpose, price);
+        await staff.PostAsync<StockMovementDto>($"/api/inventory/{product.Id}/stock-in",
+            new StockChangeDto { Quantity = stock, Reason = "Synthetic opening stock" }, HttpStatusCode.OK);
+        return product;
+    }
+
+    internal static Task<CartDto> AddCartItemAsync(this HttpClient customer, int productId, int quantity = 1) =>
+        customer.PostAsync<CartDto>("/api/cart/items", new AddCartItemDto { ProductId = productId, Quantity = quantity },
+            HttpStatusCode.OK);
+
+    internal static CreateOrderDto OrderRequest(int addressId, decimal total) => new()
+    {
+        AddressId = addressId,
+        ExpectedTotalAmount = total,
+        PaymentMethod = PaymentMethod.CashOnDelivery
+    };
+
+    internal static async Task<CustomerSession> RegisterCustomerAsync(this ApiFixture fixture)
+    {
+        using var client = fixture.CreateClient();
+        return new CustomerSession(fixture, await client.RegisterAsync(ApiRequests.NewRegistration()));
+    }
+}
+
+internal sealed class CustomerSession(ApiFixture fixture, AuthResponseDto session)
+{
+    internal int Id => session.UserId;
+
+    internal HttpClient OpenClient()
+    {
+        var client = fixture.CreateClient();
+        client.UseBearer(session.Token);
+        return client;
+    }
 }
