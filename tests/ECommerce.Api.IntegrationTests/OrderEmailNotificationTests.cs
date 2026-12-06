@@ -8,7 +8,6 @@ using ECommerce.Application.DTOs.Auth;
 using ECommerce.Application.DTOs.Discounts;
 using ECommerce.Application.DTOs.Email;
 using ECommerce.Application.DTOs.Orders;
-using ECommerce.Application.Exceptions;
 using ECommerce.Domain.Entities;
 using ECommerce.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -376,14 +375,4 @@ public sealed class OrderEmailNotificationTests(ApiFixture fixture) : IAsyncLife
         await db.OutboxMessages.ExecuteDeleteAsync();
     }
 
-    private sealed class FakeEmailService(bool unavailable = false) : IEmailService
-    {
-        public List<EmailMessageDto> Messages { get; } = [];
-
-        public Task SendAsync(EmailMessageDto message, CancellationToken cancellationToken = default)
-        {
-            Messages.Add(message);
-            return unavailable ? Task.FromException(new EmailDeliveryException("Synthetic SMTP unavailable")) : Task.CompletedTask;
-        }
-    }
 }

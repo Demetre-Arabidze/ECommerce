@@ -311,6 +311,21 @@ try {
 
 Expect eleven migrations and LocalDB cleanup. Both classes run in the existing CI jobs. The optional Mailpit walkthrough checks delivery and the storefront link using synthetic accounts in a separate disposable database. [Manual order email acceptance](../docs/email-service.md#manual-order-email-acceptance-with-mailpit)
 
+## Phase 10.1D2 password change security email
+
+`PasswordChangeEmailNotificationTests` exercises the real Identity and outbox stores in disposable LocalDB with a fake sender. It checks credential-free message content, confirmation and disabled settings, password validation, successive and concurrent changes, SMTP failure after commit, and JWT revocation. One test forces an actual SQL unique-index failure while inserting the outbox row and checks that the old password and JWT remain valid after rollback. `JwtAccountSecurityTests` covers the existing account-version rules with notifications disabled.
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+try {
+    dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~PasswordChangeEmailNotificationTests|FullyQualifiedName~JwtAccountSecurityTests' -- xUnit.DiagnosticMessages=true
+} finally {
+    Remove-Item Env:NEXORA_TEST_SQL
+}
+```
+
+Expect eleven migrations and successful cleanup. The standard integration CI job runs these cases with synthetic accounts and a fake sender. [Manual password email check](../docs/email-service.md#manual-password-email-check)
+
 ## GitHub Actions CI
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs Nexora CI on pushes to `main`, development branches such as `develop` or `development/**`, and `feature/**` including `feature/angular-frontend`. It also runs for pull requests targeting `main` and manual dispatches. For same-repository branches with an open pull request to `main`, the routing job lets the pull request run perform the checks. If the lookup fails, the push runs the checks. Obsolete runs are cancelled for the same branch or pull request.

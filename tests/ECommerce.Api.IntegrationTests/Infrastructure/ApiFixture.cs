@@ -1,3 +1,4 @@
+using ECommerce.Application.Contracts.Services;
 using ECommerce.Infrastructure.Data;
 using ECommerce.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -97,8 +98,12 @@ public sealed class ApiFixture : IAsyncLifetime
     internal NexoraWebApplicationFactory CreateCheckoutHost(TimeProvider clock) =>
         new(_database.ConnectionString, Probes, Diagnostics, checkoutClock: clock);
 
-    internal NexoraWebApplicationFactory CreateOrderEmailHost(OrderEmailHostOptions options) =>
-        new(_database.ConnectionString, Probes, Diagnostics, orderEmails: options);
+    internal NexoraWebApplicationFactory CreateOrderEmailHost(NotificationEmailHostOptions options) =>
+        new(_database.ConnectionString, Probes, Diagnostics, emailNotifications: options);
+
+    internal NexoraWebApplicationFactory CreatePasswordChangeEmailHost(IEmailService sender, bool enabled = true,
+        bool smtpEnabled = true, bool outboxEnabled = true) => new(_database.ConnectionString, Probes, Diagnostics,
+        emailNotifications: new(sender, OrderNotificationsEnabled: false, smtpEnabled, outboxEnabled, PasswordChangeNotificationsEnabled: enabled));
 
     internal AsyncServiceScope CreateScope() => Factory.Services.CreateAsyncScope();
 

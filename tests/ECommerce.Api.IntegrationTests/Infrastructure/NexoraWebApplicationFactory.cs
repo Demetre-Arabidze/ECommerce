@@ -18,7 +18,7 @@ namespace ECommerce.Api.IntegrationTests.Infrastructure;
 internal sealed class NexoraWebApplicationFactory(
     string connectionString, DatabaseProbes probes, SqlDiagnostics diagnostics,
     int loginLimit = 5000, int registrationLimit = 5000, int windowSeconds = 60,
-    TimeProvider? checkoutClock = null, OrderEmailHostOptions? orderEmails = null) : WebApplicationFactory<Program>
+    TimeProvider? checkoutClock = null, NotificationEmailHostOptions? emailNotifications = null) : WebApplicationFactory<Program>
 {
     internal const string TestEnvironment = "IntegrationTesting";
 
@@ -37,14 +37,15 @@ internal sealed class NexoraWebApplicationFactory(
 
     protected override IHost CreateHost(IHostBuilder builder)
     {
-        if (orderEmails is { } email)
+        if (emailNotifications is { } email)
         {
-            _configuration["OrderNotifications:Enabled"] = email.NotificationsEnabled.ToString();
+            _configuration["OrderNotifications:Enabled"] = email.OrderNotificationsEnabled.ToString();
+            _configuration["PasswordChangeNotifications:Enabled"] = email.PasswordChangeNotificationsEnabled.ToString();
             _configuration["Email:Enabled"] = email.SmtpEnabled.ToString();
             _configuration["Email:Host"] = "127.0.0.1";
             _configuration["Email:Port"] = "1025";
             _configuration["Email:TlsMode"] = "None";
-            _configuration["Email:SenderAddress"] = "orders@example.test";
+            _configuration["Email:SenderAddress"] = "notifications@example.test";
             _configuration["EmailOutbox:Enabled"] = email.OutboxEnabled.ToString();
             _configuration["EmailTemplates:ApplicationBaseUrl"] = "https://store.example.test/";
             if (email.SmtpEnabled && email.OutboxEnabled)
@@ -81,7 +82,7 @@ internal sealed class NexoraWebApplicationFactory(
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(checkoutClock));
             services.Replace(ServiceDescriptor.Scoped<IInventoryRepository, ObservedInventoryRepository>());
             services.Replace(ServiceDescriptor.Scoped<UserManager<ApplicationUser>, ObservedUserManager>());
-            if (orderEmails is { } email)
+            if (emailNotifications is { } email)
             {
                 // The tests drive outbox processing explicitly so assertions can inspect committed rows before delivery.
                 services.RemoveAll<IHostedService>();
@@ -98,5 +99,5 @@ internal sealed class NexoraWebApplicationFactory(
     });
 }
 
-internal sealed record OrderEmailHostOptions(IEmailService Sender, bool NotificationsEnabled = true,
-    bool SmtpEnabled = true, bool OutboxEnabled = true);
+internal sealed record NotificationEmailHostOptions(IEmailService Sender, bool OrderNotificationsEnabled = true,
+    bool SmtpEnabled = true, bool OutboxEnabled = true, bool PasswordChangeNotificationsEnabled = false);

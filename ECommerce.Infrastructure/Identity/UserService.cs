@@ -1,17 +1,25 @@
 ﻿using ECommerce.Application.Contracts.Services;
 using ECommerce.Application.DTOs.Users;
 using ECommerce.Application.Exceptions;
+using ECommerce.Infrastructure.Data;
+using ECommerce.Infrastructure.Email;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace ECommerce.Infrastructure.Identity
 {
     public class UserService : IUserService
     {
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly ApplicationDbContext _db;
+        private readonly PasswordChangeEmailNotification _passwordChangeEmail;
 
-        public UserService(UserManager<ApplicationUser> userManager)
+        public UserService(UserManager<ApplicationUser> userManager, ApplicationDbContext db, PasswordChangeEmailNotification passwordChangeEmail)
         {
             _userManager = userManager;
+            _db = db;
+            _passwordChangeEmail = passwordChangeEmail;
         }
 
         public async Task<UserProfileDto> GetCurrentUserAsync(int userId)
@@ -112,7 +120,23 @@ namespace ECommerce.Infrastructure.Identity
                     "New password must be different from the current password.");
             }
 
-            // Verify and change password using ASP.NET Core Identity.
+            var recipient = _passwordChangeEmail.GetEligibleRecipient(user.EmailConfirmed, user.Email);
+            if (recipient is null)
+            {
+                await ChangeIdentityPasswordAsync(user, request);
+                return;
+            }
+
+            // The scoped Identity store and outbox share this context. Keep both saves in one transaction.
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+            await ChangeIdentityPasswordAsync(user, request);
+            _passwordChangeEmail.Stage(recipient);
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        private async Task ChangeIdentityPasswordAsync(ApplicationUser user, ChangePasswordDto request)
+        {
             var result = await _userManager.ChangePasswordAsync(
                 user,
                 request.CurrentPassword,

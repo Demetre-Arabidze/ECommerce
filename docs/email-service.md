@@ -165,3 +165,18 @@ The order and its email row share a transaction. If an enabled notification cann
 4. To check replay, use browser DevTools Network to copy the successful `POST /api/orders` request as fetch. Run it once in the same synthetic storefront session without editing the body. Expect HTTP 201 for the same order number and no second placement message. Keep the copied request in the disposable session because it contains its bearer token.
 5. In the staff order view, advance the order through **Confirmed**, **Processing**, **Shipped**, and **Delivered**. Confirm payment at delivery when the total is positive. Mailpit should show one email for each of Confirmed, Shipped, and Delivered. Processing should leave the inbox count unchanged.
 6. Place two more orders, cancel one as the customer and one as staff, and check for a single **Order #N cancelled** message per order sent to the customer. Stop the API and storefront, follow the disposable database cleanup in the stable MVP guide, then run `docker stop nexora-mailpit` and close the API terminal to discard its synthetic environment variables.
+
+## Password change security notification
+
+Set `PasswordChangeNotifications__Enabled=true` to enable this notification independently of order email. It defaults to `false`. Enqueueing also requires `Email__Enabled=true`, `EmailOutbox__Enabled=true`, a valid `EmailTemplates__ApplicationBaseUrl`, and the outbox encryption key. The authenticated account must have a valid, confirmed email address. Disabled or ineligible changes skip enqueueing and create no history to backfill. Rows already queued can still deliver while SMTP and the worker are enabled.
+
+ASP.NET Core Identity still verifies and changes the password and renews the account security stamp. For an eligible notification, the Identity save and encrypted outbox insert use the same database transaction. If the insert fails, the original password and account-version tokens remain valid. The worker delivers after commit, so SMTP failures use the outbox retry policy and the new password remains valid. Each committed change uses a fresh random event key unrelated to account data or credentials. A later legitimate change queues its own message. [EF Core transactions](https://learn.microsoft.com/en-us/ef/core/saving/transactions)
+
+The email links to `/account/security` and explains what to do about an unexpected change. Its HTML and plain text contain no passwords, sign-in tokens, or security stamps. Normal customer registration still lacks mailbox verification, so newly registered customers remain ineligible. Welcome emails are deferred to Phase 10.2 with mailbox verification.
+
+### Manual password email check
+
+1. Follow steps 1 and 2 of the [disposable Mailpit setup](#manual-order-email-acceptance-with-mailpit). Before launching the API, set `$env:PasswordChangeNotifications__Enabled = 'true'` and `$env:OrderNotifications__Enabled = 'false'`. The synthetic customer is sufficient. Keep Mailpit bound to loopback.
+2. Sign in as the confirmed `nexora.customer@example.test` account and open `http://localhost:4200/account/security`. Try an incorrect current password. The page should show a validation error, keep the session active, and leave the Mailpit inbox unchanged.
+3. Submit a valid password change. Sign in again with the new password. In Mailpit, check for one **Your Nexora password changed** message addressed to the synthetic account. Confirm both views show the security guidance, neither includes credentials, and **Manage account security** opens the account page. [Local inbox](http://127.0.0.1:8025)
+4. Change the password again after signing in. Expect one more notification. Use the disposable database and Mailpit cleanup from the order walkthrough.
