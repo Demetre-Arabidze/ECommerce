@@ -74,11 +74,20 @@ internal static class TestData
         customer.PostAsync<CartDto>("/api/cart/items", new AddCartItemDto { ProductId = productId, Quantity = quantity },
             HttpStatusCode.OK);
 
-    internal static CreateOrderDto OrderRequest(int addressId, decimal total) => new()
+    internal static Task<CheckoutPreviewDto> PreviewAsync(this HttpClient customer, int addressId) =>
+        customer.PostAsync<CheckoutPreviewDto>("/api/orders/checkout-preview",
+            new CheckoutPreviewRequest { AddressId = addressId }, HttpStatusCode.OK);
+
+    internal static async Task<CreateOrderDto> PrepareOrderAsync(this HttpClient customer, int addressId, decimal total)
+        => OrderRequest(await customer.PreviewAsync(addressId), total);
+
+    internal static CreateOrderDto OrderRequest(CheckoutPreviewDto preview, decimal? total = null, Guid? key = null) => new()
     {
-        AddressId = addressId,
-        ExpectedTotalAmount = total,
-        PaymentMethod = PaymentMethod.CashOnDelivery
+        AddressId = preview.Purchase.AddressId,
+        ExpectedTotalAmount = total ?? preview.Purchase.TotalAmount,
+        PaymentMethod = preview.Purchase.PaymentMethod,
+        IdempotencyKey = (key ?? Guid.NewGuid()).ToString("D"),
+        ConfirmationToken = preview.ConfirmationToken
     };
 
     internal static async Task<CustomerSession> RegisterCustomerAsync(this ApiFixture fixture)

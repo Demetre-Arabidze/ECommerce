@@ -8,6 +8,10 @@ namespace ECommerce.Domain.Entities
 
         public int UserId { get; set; }
 
+        public Guid? CheckoutKey { get; set; }
+
+        public string? CheckoutRequestFingerprint { get; set; }
+
         public OrderStatus Status { get; set; } = OrderStatus.Pending;
 
         public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.Pending;

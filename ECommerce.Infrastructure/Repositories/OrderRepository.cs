@@ -18,6 +18,13 @@ namespace ECommerce.Infrastructure.Repositories
             _context = context;
         }
 
+        public Task<Order?> GetByCheckoutKeyAsync(int userId, Guid key) =>
+            // The checkout lock already protects this customer's keys. Avoid a Serializable
+            // range lock over missing keys that could block other customers' order inserts.
+            _context.Orders.FromSqlInterpolated($"""
+                SELECT * FROM [Orders] WITH (READCOMMITTED) WHERE [UserId] = {userId} AND [CheckoutKey] = {key}
+                """).AsNoTracking().Include(order => order.Items).AsSplitQuery().SingleOrDefaultAsync();
+
         // GET CUSTOMER ORDER DETAILS
         public async Task<Order?> GetByUserAndIdAsync(
             int userId,

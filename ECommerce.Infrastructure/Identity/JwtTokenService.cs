@@ -19,12 +19,14 @@ namespace ECommerce.Infrastructure.Identity
         public string GenerateToken(
             int userId,
             string email,
-            IList<string> roles)
+            IList<string> roles,
+            string securityVersion)
         {
             var claims = new List<Claim>
         {
             new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
             new Claim(ClaimTypes.Email, email),
+            new Claim(AccountSecurityVersion.ClaimType, securityVersion),
             new Claim(JwtRegisteredClaimNames.Jti,
                 Guid.NewGuid().ToString())
         };

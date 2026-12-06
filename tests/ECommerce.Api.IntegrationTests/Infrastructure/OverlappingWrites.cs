@@ -83,6 +83,38 @@ internal static class OverlappingWrites
         }
     }
 
+    internal static async Task<RaceOutcome> AtRegistrationLockAsync(this ApiFixture fixture,
+        Func<CancellationToken, Task<HttpResponseMessage>> first,
+        Func<CancellationToken, Task<HttpResponseMessage>> second)
+    {
+        var barrier = new WriteBarrier();
+        fixture.Probes.BeforeRegistrationLock = barrier.ArriveAsync;
+        try
+        {
+            return await RunAsync(fixture, barrier, first, second);
+        }
+        finally
+        {
+            fixture.Probes.BeforeRegistrationLock = null;
+        }
+    }
+
+    internal static async Task<RaceOutcome> AtCheckoutLockAsync(this ApiFixture fixture,
+        Func<CancellationToken, Task<HttpResponseMessage>> first,
+        Func<CancellationToken, Task<HttpResponseMessage>> second)
+    {
+        var barrier = new WriteBarrier();
+        fixture.Probes.BeforeCheckoutLock = barrier.ArriveAsync;
+        try
+        {
+            return await RunAsync(fixture, barrier, first, second);
+        }
+        finally
+        {
+            fixture.Probes.BeforeCheckoutLock = null;
+        }
+    }
+
     private static async Task<RaceOutcome> RunAsync(ApiFixture fixture, WriteBarrier barrier,
         Func<CancellationToken, Task<HttpResponseMessage>> first,
         Func<CancellationToken, Task<HttpResponseMessage>> second)

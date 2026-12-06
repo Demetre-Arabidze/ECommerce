@@ -34,9 +34,6 @@
     @if (error(); as failure) {
       <p class="feedback" role="alert">{{ failure.message }}</p>
     }
-    @if (message(); as success) {
-      <p class="feedback" role="status">{{ success }}</p>
-    }
     <div class="actions">
       <button class="button" type="submit">
         {{ saving() ? 'Changing password…' : 'Change password' }}

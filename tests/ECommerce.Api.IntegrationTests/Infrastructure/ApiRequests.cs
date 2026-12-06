@@ -117,6 +117,16 @@ internal static class ApiRequests
         return body.RootElement.GetProperty("Message").GetString();
     }
 
+    internal static async Task ExpectCheckoutConflictAsync(this HttpResponseMessage response, string code, string? message = null)
+    {
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        Assert.Equal(code, body.RootElement.GetProperty("Code").GetString());
+        Assert.False(body.RootElement.GetProperty("Success").GetBoolean());
+        if (message is not null)
+            Assert.Equal(message, body.RootElement.GetProperty("Message").GetString());
+    }
+
     internal static async Task ExpectChallengeAsync(this HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);

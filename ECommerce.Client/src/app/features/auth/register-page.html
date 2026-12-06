@@ -48,7 +48,14 @@
     </fieldset>
 
     @if (error(); as failure) {
-      <p class="submission-error" role="alert">{{ failure.message }}</p>
+      <p class="submission-error" role="alert">
+        @if (failure.retryAfterSeconds; as seconds) {
+          Too many registration requests. Try again in {{ seconds }}
+          {{ seconds === 1 ? 'second' : 'seconds' }}.
+        } @else {
+          {{ failure.message }}
+        }
+      </p>
     }
 
     <button class="button submit" type="submit" [disabled]="pending()">

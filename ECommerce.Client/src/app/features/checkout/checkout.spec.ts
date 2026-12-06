@@ -13,6 +13,8 @@ import { PagedResult } from '../../shared/models/paged-result';
 import { AddressDto } from '../addresses/address.models';
 import { AddressesApi } from '../addresses/addresses-api';
 import {
+  CheckoutPreview,
+  CreateOrderDto,
   OrderDto,
   OrderStatus,
   OrderSummaryDto,
@@ -32,6 +34,9 @@ import {
 const api = environment.apiBaseUrl;
 const addressesUrl = api + '/addresses';
 const ordersUrl = api + '/orders';
+const previewUrl = ordersUrl + '/checkout-preview';
+const recoveryKey = 'nexora.checkout.' + api + '.4';
+const confirmationToken = 'v1.' + 'a'.repeat(96);
 const myOrders = ordersUrl + '/my';
 const defaultAddress: AddressDto = {
   id: 3,
@@ -103,6 +108,7 @@ describe('Customer checkout and orders', () => {
 
   beforeEach(() => {
     sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(recoveryKey);
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes, withComponentInputBinding()),
@@ -119,6 +125,7 @@ describe('Customer checkout and orders', () => {
     } finally {
       TestBed.resetTestingModule();
       sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(recoveryKey);
     }
   });
 
@@ -142,7 +149,28 @@ describe('Customer checkout and orders', () => {
     await settle(harness);
     http.expectOne({ method: 'GET', url: addressesUrl }).flush(addresses);
     await settle(harness);
+    const selected = addresses.find((address) => address.isDefault) ?? addresses[0];
+    if (selected && cart.canCheckout) {
+      flushPreview(selected, cart);
+      await settle(harness);
+    }
     return harness;
+  }
+
+  function flushPreview(address = defaultAddress, cart = cartResponse(), token = confirmationToken) {
+    const request = http.expectOne({ method: 'POST', url: previewUrl });
+    expect(request.request.body).toEqual({ addressId: address.id, paymentMethod: 1 });
+    request.flush({
+      confirmationToken: token,
+      expiresAt: '2030-01-01T00:00:00Z',
+      purchase: {
+        addressId: address.id, shippingAddress: address,
+        paymentMethod: 1, currency: 'GEL',
+        items: cart.items.map((item) => ({ ...item, discountId: 5 })),
+        subtotal: cart.subtotal, discountAmount: cart.discountAmount,
+        shippingCost: 0, taxAmount: 0, totalAmount: cart.totalPrice,
+      },
+    } satisfies CheckoutPreview);
   }
 
   function findButton(shell: HTMLElement, label: string) {
@@ -224,12 +252,16 @@ describe('Customer checkout and orders', () => {
   it('selects the backend default and submits a different chosen address and the reviewed GEL total once', async () => {
     const harness = await checkout();
     const shell = harness.routeNativeElement!;
-    const place = findButton(shell, 'Place order');
     expect(shell.textContent).toContain('Cash on delivery');
-    expect(shell.textContent).toContain('Delivery and additional tax are currently zero');
+    expect(shell.textContent).toContain('Additional tax');
+    expect(shell.textContent).toContain('Default fixture address');
     expect(shell.querySelector<HTMLInputElement>('input[value="3"]')?.checked).toBe(true);
     shell.querySelector<HTMLInputElement>('input[value="4"]')!.click();
-    harness.detectChanges();
+    await settle(harness);
+    http.expectNone(ordersUrl);
+    flushPreview(extraAddress);
+    await settle(harness);
+    const place = findButton(shell, 'Place order');
     place.click();
     place.click();
     TestBed.inject(CartStore).add(17, 1);
@@ -239,9 +271,11 @@ describe('Customer checkout and orders', () => {
       addressId: 4,
       paymentMethod: 1,
       expectedTotalAmount: 498,
+      confirmationToken,
+      idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/i),
     });
     await settle(harness);
-    expect(place.disabled).toBe(true);
+    expect(shell.textContent).toContain('Checking your purchase');
     write.flush(orderFixture, { status: 201, statusText: 'Created' });
     http.expectOne({ method: 'GET', url: cartUrl }).flush(emptyCart);
     await settle(harness);
@@ -258,7 +292,7 @@ describe('Customer checkout and orders', () => {
   it('validates a new address, sends a typed request, and selects the returned address', async () => {
     const harness = await checkout(cartResponse(), []);
     const shell = harness.routeNativeElement!;
-    expect(findButton(shell, 'Place order').disabled).toBe(true);
+    expect(shell.querySelector('.place-order')).toBeNull();
     findButton(shell, 'Add address').click();
     harness.detectChanges();
     findButton(shell, 'Save address').click();
@@ -282,6 +316,8 @@ describe('Customer checkout and orders', () => {
     const { id, createdAt, isDefault, ...fields } = defaultAddress;
     expect(request.request.body).toEqual({ ...fields, isDefault: false });
     request.flush(defaultAddress, { status: 201, statusText: 'Created' });
+    await settle(harness);
+    flushPreview();
     await settle(harness);
     expect(shell.querySelector('app-address-form')).toBeNull();
     expect(shell.querySelector<HTMLInputElement>('input[value="3"]')?.checked).toBe(true);
@@ -315,6 +351,8 @@ describe('Customer checkout and orders', () => {
       .expectOne({ method: 'PUT', url: addressesUrl + '/3' })
       .flush({ ...defaultAddress, postalCode: '0103' });
     await settle(harness);
+    flushPreview({ ...defaultAddress, postalCode: '0103' });
+    await settle(harness);
     expect(shell.textContent).toContain('0103');
   });
 
@@ -334,28 +372,36 @@ describe('Customer checkout and orders', () => {
     http.expectOne({ method: 'DELETE', url: addressesUrl + '/3' }).flush(null, noContent);
   });
 
-  it('refreshes after a changed price and requires deliberate confirmation and another submission', async () => {
+  it.each(['checkout_confirmation_required', 'checkout_confirmation_expired'])(
+    'requires a newly reviewed preview and another submission after %s', async (code) => {
     const harness = await checkout();
     const shell = harness.routeNativeElement!;
     findButton(shell, 'Place order').click();
-    postOrder().flush(
-      { Message: 'Your order total has changed.' },
+    const initial = postOrder();
+    const originalKey = initial.request.body.idempotencyKey;
+    initial.flush(
+      { Message: 'Review a new preview.', Code: code },
       { status: 409, statusText: 'Conflict' },
     );
     http
       .expectOne({ method: 'GET', url: cartUrl })
       .flush(cartResponse({ totalPrice: 598, discountAmount: 0 }));
     await settle(harness);
-    expect(shell.textContent).toContain('Previous total 498.00');
+    const updatedToken = 'v1.' + 'b'.repeat(96);
+    flushPreview(defaultAddress, cartResponse({ totalPrice: 598, discountAmount: 0 }), updatedToken);
+    await settle(harness);
+    expect(shell.textContent).toContain('Review the updated details');
     expect(findButton(shell, 'Place order').disabled).toBe(true);
     http.expectNone({ method: 'POST', url: ordersUrl });
-    findButton(shell, 'Confirm total 598.00').click();
+    findButton(shell, 'Confirm purchase details').click();
     harness.detectChanges();
     expect(findButton(shell, 'Place order').disabled).toBe(false);
     http.expectNone({ method: 'POST', url: ordersUrl });
     findButton(shell, 'Place order').click();
     const retried = postOrder();
     expect(retried.request.body.expectedTotalAmount).toBe(598);
+    expect(retried.request.body.confirmationToken).toBe(updatedToken);
+    expect(retried.request.body.idempotencyKey).not.toBe(originalKey);
     retried.flush({ Message: 'Insufficient stock.' }, { status: 409, statusText: 'Conflict' });
     http.expectOne({ method: 'GET', url: cartUrl }).flush(cartResponse({ canCheckout: false }));
     await settle(harness);
@@ -378,26 +424,74 @@ describe('Customer checkout and orders', () => {
     http.expectOne({ method: 'GET', url: addressesUrl }).flush([]);
     await settle(harness);
     expect(shell.textContent).toContain('Shipping address not found');
-    expect(findButton(shell, 'Place order').disabled).toBe(true);
+    expect(shell.querySelector('.place-order')).toBeNull();
   });
 
-  it('shows a history link after an ambiguous checkout and only retries a cart read', async () => {
+  it.each(['network failure', 'invalid success body'])(
+    'recovers an ambiguous checkout after %s with the same request and an empty cart', async (failure) => {
     const harness = await checkout();
     const shell = harness.routeNativeElement!;
     findButton(shell, 'Place order').click();
-    postOrder().error(new ProgressEvent('error'));
-    http.expectOne({ method: 'GET', url: cartUrl }).flush(cartResponse());
+    const initial = postOrder();
+    const original = initial.request.body;
+    if (failure === 'network failure') initial.error(new ProgressEvent('error'));
+    else initial.flush(null, { status: 201, statusText: 'Created' });
+    http.expectOne({ method: 'GET', url: cartUrl }).flush(emptyCart);
     await settle(harness);
-    expect(shell.textContent).toContain('Your order may already exist');
+    expect(shell.textContent).toContain('This order may already exist');
     expect(shell.querySelector('.notice a[href="/orders"]')?.textContent).toContain(
       'Check order history',
     );
-    expect(findButton(shell, 'Place order').disabled).toBe(true);
-    findButton(shell, 'Refresh cart').click();
-    http.expectOne({ method: 'GET', url: cartUrl }).flush(cartResponse());
-    await settle(harness);
-    expect(findButton(shell, 'Place order').disabled).toBe(true);
+    expect(shell.querySelector('.place-order')).toBeNull();
     http.expectNone({ method: 'POST', url: ordersUrl });
+    findButton(shell, 'Recover order').click();
+    const replay = postOrder();
+    expect(replay.request.body).toEqual(original);
+    replay.flush(orderFixture, { status: 201, statusText: 'Created' });
+    http.expectOne({ method: 'GET', url: cartUrl }).flush(emptyCart);
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toBe('/orders/31/confirmation');
+    expect(sessionStorage.getItem(recoveryKey)).toBeNull();
+  });
+
+  it('cancels a preview for an obsolete address selection and waits for the newer preview', async () => {
+    const harness = await checkout();
+    const shell = harness.routeNativeElement!;
+    shell.querySelector<HTMLInputElement>('input[value="4"]')!.click();
+    await settle(harness);
+    const obsolete = http.expectOne(previewUrl);
+    expect(obsolete.request.body.addressId).toBe(4);
+    shell.querySelector<HTMLInputElement>('input[value="3"]')!.click();
+    await settle(harness);
+    expect(obsolete.cancelled).toBe(true);
+    expect(shell.querySelector('.place-order')).toBeNull();
+    flushPreview();
+    await settle(harness);
+    expect(findButton(shell, 'Place order').disabled).toBe(false);
+  });
+
+  it('restores an unresolved attempt after reload and hides it after switching customers', async () => {
+    const request: CreateOrderDto = {
+      idempotencyKey: '1f442c05-e525-4d3f-a942-780a586c3021', confirmationToken,
+      addressId: 3, paymentMethod: PaymentMethod.CashOnDelivery, expectedTotalAmount: 498,
+    };
+    sessionStorage.setItem(recoveryKey, JSON.stringify(request));
+    const harness = await open();
+    flushShopping(http, emptyCart);
+    await settle(harness);
+    const shell = harness.routeNativeElement!;
+    expect(findButton(shell, 'Recover order').disabled).toBe(false);
+    http.expectNone(previewUrl);
+    findButton(shell, 'Recover order').click();
+    const pending = postOrder();
+    expect(pending.request.body).toEqual(request);
+    TestBed.inject(AuthService).login({ email: 'different@example.test', password: 'FixturePassword1' }).subscribe();
+    http.expectOne(api + '/auth/login').flush({ ...authFixture(), userId: 5 });
+    await settle(harness);
+    expect(pending.cancelled).toBe(true);
+    flushShopping(http, emptyCart);
+    await settle(harness);
+    expect(shell.textContent).not.toContain('Recover order');
   });
 
   it('allows sign-in navigation when checkout expires during submission', async () => {
@@ -429,6 +523,8 @@ describe('Customer checkout and orders', () => {
     flushShopping(http, cartResponse());
     await settle(harness);
     http.expectOne(addressesUrl).flush([{ ...extraAddress, isDefault: true }]);
+    await settle(harness);
+    flushPreview(extraAddress);
     await settle(harness);
     expect(shell.textContent).toContain('Other fixture address');
     expect(shell.querySelector<HTMLInputElement>('input[value="4"]')?.checked).toBe(true);

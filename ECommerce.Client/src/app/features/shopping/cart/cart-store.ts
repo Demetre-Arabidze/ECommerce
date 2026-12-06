@@ -28,16 +28,15 @@ export class CartStore {
     if (!this.checkingOut()) this.resource.refresh();
   }
 
-  submitCheckout<T>(reviewed: CartDto, request: () => Observable<T>): Observable<T> {
+  submitCheckout<T>(reviewed: CartDto | null, request: () => Observable<T>): Observable<T> {
     return defer(() => {
       const owner = this.auth.activeSession()?.user;
       if (
         !owner ||
         !this.auth.hasCustomerAccess() ||
         this.busy() ||
-        this.cart() !== reviewed ||
-        !reviewed.canCheckout ||
-        !reviewed.items.length
+        (reviewed !== null &&
+          (this.cart() !== reviewed || !reviewed.canCheckout || !reviewed.items.length))
       )
         return EMPTY;
 

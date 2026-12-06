@@ -24,7 +24,7 @@ public sealed class OrderRollbackTests(ApiFixture fixture)
         var address = await customer.CreateAddressAsync();
         await customer.AddCartItemAsync(first.Id);
         var cart = await customer.AddCartItemAsync(second.Id);
-        var request = TestData.OrderRequest(address.Id, cart.TotalPrice);
+        var request = await customer.PrepareOrderAsync(address.Id, cart.TotalPrice);
         var order = cancelExistingOrder
             ? await customer.PostAsync<OrderDto>("/api/orders", request, HttpStatusCode.Created)
             : null;
@@ -42,6 +42,8 @@ public sealed class OrderRollbackTests(ApiFixture fixture)
             var writtenOrder = await write.Db.Orders.AsNoTracking().Include(row => row.Items)
                 .SingleAsync(row => row.UserId == session.Id, ct);
             Assert.Equal(new[] { first.Id, second.Id }, writtenOrder.Items.Select(row => row.ProductId).Order());
+            Assert.Equal(Guid.Parse(request.IdempotencyKey), writtenOrder.CheckoutKey);
+            Assert.NotNull(writtenOrder.CheckoutRequestFingerprint);
             var writtenStock = await write.Db.Products.Where(row => row.Id == first.Id).Select(row => row.Stock).SingleAsync(ct);
             Assert.Equal(cancelExistingOrder ? 8 : 7, writtenStock);
             var movement = await write.Db.StockMovements.AsNoTracking()
@@ -81,6 +83,10 @@ public sealed class OrderRollbackTests(ApiFixture fixture)
             Assert.Empty(persistedItems);
             Assert.Equal(new[] { 8, 8 }, stocks);
             Assert.Equal(cart.Items.Select(row => (row.Id, row.Quantity)).Order(), lines.Select(row => (row.Id, row.Quantity)).Order());
+            var recovered = await customer.PostAsync<OrderDto>("/api/orders", request, HttpStatusCode.Created);
+            Assert.Equal(cart.TotalPrice, recovered.TotalAmount);
+            Assert.Equal(Guid.Parse(request.IdempotencyKey), await db.Orders.AsNoTracking()
+                .Where(row => row.Id == recovered.Id).Select(row => row.CheckoutKey).SingleAsync(ct));
         }
         else
         {

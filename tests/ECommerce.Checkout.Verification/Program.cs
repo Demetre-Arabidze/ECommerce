@@ -44,9 +44,9 @@ using var client = new HttpClient { BaseAddress = new Uri(host.Urls.Single()) };
 
 foreach (var (label, json) in new[]
 {
-    ("missing total", """{"addressId":3,"paymentMethod":1}"""),
-    ("null total", """{"addressId":3,"paymentMethod":1,"expectedTotalAmount":null}"""),
-    ("negative total", """{"addressId":3,"paymentMethod":1,"expectedTotalAmount":-0.01}""")
+    ("missing total", """{"addressId":3,"paymentMethod":1,"idempotencyKey":"27f166c1-a624-46dc-aa3b-c24f26ebaba9","confirmationToken":"fixture-confirmation"}"""),
+    ("null total", """{"addressId":3,"paymentMethod":1,"expectedTotalAmount":null,"idempotencyKey":"27f166c1-a624-46dc-aa3b-c24f26ebaba9","confirmationToken":"fixture-confirmation"}"""),
+    ("negative total", """{"addressId":3,"paymentMethod":1,"expectedTotalAmount":-0.01,"idempotencyKey":"27f166c1-a624-46dc-aa3b-c24f26ebaba9","confirmationToken":"fixture-confirmation"}""")
 })
 {
     using var response = await client.PostAsync("/api/orders", new StringContent(json, Encoding.UTF8, "application/json"));
@@ -59,6 +59,7 @@ fixture.VerifyUntouched();
 
 // At 50% off, 19.99 rounds to a 10.00 discount. A quantity of two totals 19.98.
 fixture.Discounts.Amount = 50m;
+var preview = await Preview();
 using (var response = await Place(19.99m))
 {
     Require(response.StatusCode == HttpStatusCode.Conflict, "a one-cent price mismatch returns HTTP 409");
@@ -94,6 +95,7 @@ using (var response = await Place(19.98m))
 
 fixture.RefillCart();
 fixture.Discounts.Amount = 100m;
+preview = await Preview();
 using (var response = await Place(0m))
 {
     Require(response.StatusCode == HttpStatusCode.Created, "a fully discounted order accepts an explicit zero total");
@@ -107,7 +109,19 @@ await host.StopAsync();
 Console.WriteLine("Checkout verification passed: missing, null and negative totals, price mismatch, stock conflict, rounded positive total, and zero total.");
 
 Task<HttpResponseMessage> Place(decimal expected) => client.PostAsJsonAsync("/api/orders",
-    new CreateOrderDto { AddressId = 3, ExpectedTotalAmount = expected });
+    new CreateOrderDto
+    {
+        AddressId = 3, ExpectedTotalAmount = expected, ConfirmationToken = preview.ConfirmationToken,
+        IdempotencyKey = Guid.NewGuid().ToString("D")
+    });
+
+async Task<CheckoutPreviewDto> Preview()
+{
+    using var response = await client.PostAsJsonAsync("/api/orders/checkout-preview", new CheckoutPreviewRequest { AddressId = 3 });
+    response.EnsureSuccessStatusCode();
+    return await response.Content.ReadFromJsonAsync<CheckoutPreviewDto>()
+        ?? throw new InvalidOperationException("Checkout preview was empty.");
+}
 
 static async Task<OrderDto> ReadOrder(HttpResponseMessage response) =>
     await response.Content.ReadFromJsonAsync<OrderDto>() ?? throw new InvalidOperationException("Order response was empty.");
@@ -135,7 +149,7 @@ sealed class CheckoutFixture
         var config = new TypeAdapterConfig();
         new MappingConfig().Register(config);
         Service = new OrderService(Orders, new CartRepository(Cart), new AddressRepository(), Inventory,
-            CartLines, Transactions, new Mapper(config), new PricingService(Discounts));
+            CartLines, Transactions, new Mapper(config), new PricingService(Discounts), new FixtureConfirmation());
     }
 
     public void RefillCart() => Cart.Items.Add(new CartItem { Id = 9, ProductId = Product.Id, Product = Product, Quantity = 2 });
@@ -163,6 +177,8 @@ class FixtureRepository<T> : IGenericRepository<T> where T : class
 sealed class OrderRepository : FixtureRepository<Order>, IOrderRepository
 {
     public List<Order> Created { get; } = [];
+    public Task<Order?> GetByCheckoutKeyAsync(int userId, Guid key) =>
+        Task.FromResult(Created.SingleOrDefault(row => row.UserId == userId && row.CheckoutKey == key));
     public override Task AddAsync(Order order)
     {
         Created.Add(order);
@@ -222,12 +238,20 @@ sealed class TransactionFixture : IUnitOfWork
     public int Started { get; private set; }
     public int Committed { get; private set; }
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(++Saves);
+    public Task ExecuteCheckoutAsync(int userId, Func<Task> operation) => ExecuteInTransactionAsync(operation);
     public async Task ExecuteInTransactionAsync(Func<Task> operation)
     {
         Started++;
         await operation();
         Committed++;
     }
+}
+
+sealed class FixtureConfirmation : ICheckoutConfirmation
+{
+    public (string Token, DateTimeOffset ExpiresAt) Issue(int userId, string fingerprint) =>
+        (fingerprint, DateTimeOffset.UtcNow.AddMinutes(10));
+    public string Validate(int userId, string token) => token;
 }
 
 sealed class FixtureAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)

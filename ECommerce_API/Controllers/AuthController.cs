@@ -1,7 +1,9 @@
 ﻿using ECommerce.Application.Contracts.Services;
 using ECommerce.Application.DTOs.Auth;
+using ECommerce_API.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ECommerce_API.Controllers
 {
@@ -18,6 +20,7 @@ namespace ECommerce_API.Controllers
 
         // POST: api/auth/register
         [HttpPost("register")]
+        [EnableRateLimiting(AuthenticationRateLimits.Registration)]
         public async Task<IActionResult> Register(
             [FromBody] RegisterRequestDto request)
         {
@@ -28,6 +31,7 @@ namespace ECommerce_API.Controllers
 
         // POST: api/auth/login
         [HttpPost("login")]
+        [EnableRateLimiting(AuthenticationRateLimits.Login)]
         public async Task<IActionResult> Login(
             [FromBody] LoginRequestDto request)
         {

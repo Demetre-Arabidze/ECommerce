@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using ECommerce.Application.DTOs.Orders;
 using ECommerce.Application.Exceptions;
+using ECommerce.Application.Services;
 using ECommerce.Application.Tests.TestHelpers;
 using ECommerce.Domain.Entities;
 using ECommerce.Domain.Enums;
@@ -18,6 +19,59 @@ public sealed class OrderCheckoutTests
     private readonly OrderFixture _fixture = new();
 
     [Fact]
+    public async Task PreviewFingerprintIsStableForReorderedLinesAndSensitiveToSameTotalChanges()
+    {
+        var cart = ArrangeCart();
+        var preview = await _fixture.Service.PreviewAsync(Customer, new CheckoutPreviewRequest { AddressId = AddressId });
+        var snapshot = preview.Purchase;
+        var fingerprint = CheckoutFingerprint.Purchase(snapshot);
+
+        Assert.Equal(fingerprint, CheckoutFingerprint.Purchase(snapshot with
+        {
+            Items = snapshot.Items.Reverse().ToArray(), TotalAmount = 29.4800m
+        }));
+        Assert.NotEqual(fingerprint, CheckoutFingerprint.Purchase(snapshot with
+        {
+            Items = snapshot.Items.Select(line => line.ProductId == 7 ? line with { DiscountId = 35 } : line).ToArray()
+        }));
+        Assert.NotEqual(fingerprint, CheckoutFingerprint.Purchase(snapshot with { AddressId = AddressId + 1 }));
+        Assert.Equal(2, cart.Items.Count);
+        await _fixture.AssertNoWritesAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExistingOrderChecksOriginalRequestBeforeConfirmationOrCart(bool incompatible)
+    {
+        var request = Request();
+        var order = HistoricalOrder();
+        order.CheckoutKey = Guid.Parse(request.IdempotencyKey);
+        order.CheckoutRequestFingerprint = CheckoutFingerprint.Submission(request);
+        _fixture.Orders.GetByCheckoutKeyAsync(Customer, order.CheckoutKey.Value).Returns(order);
+
+        if (incompatible)
+        {
+            request.ConfirmationToken = "different";
+            var error = await Assert.ThrowsAsync<CheckoutConflictException>(
+                () => _fixture.Service.CreateOrderAsync(Customer, request));
+            Assert.Equal(CheckoutConflictException.IncompatibleKey, error.Code);
+        }
+        else
+        {
+            var replay = await _fixture.Service.CreateOrderAsync(Customer, request);
+            Assert.Equal(order.Id, replay.Id);
+            Assert.Equal(order.AddressLine, replay.ShippingAddress.AddressLine);
+            Assert.Equal(20m, Assert.Single(replay.Items).UnitPrice);
+        }
+
+        Assert.Empty(_fixture.Confirmation.ReceivedCalls());
+        Assert.Empty(_fixture.Pricing.ReceivedCalls());
+        Assert.Empty(_fixture.Carts.ReceivedCalls());
+        await _fixture.AssertNoWritesAsync();
+    }
+
+    [Fact]
     public async Task CreateOrderAsync_WithValidCart_SnapshotsPricesAndAddressThenDeductsStockAndClearsCart()
     {
         var cart = ArrangeCart();
@@ -30,7 +84,7 @@ public sealed class OrderCheckoutTests
             inserted.Id = OrderId;
         });
 
-        var result = await _fixture.Service.CreateOrderAsync(Customer, Request());
+        var result = await _fixture.Service.CreateOrderAsync(Customer, await ReviewedRequestAsync());
 
         var order = Assert.IsType<Order>(inserted);
         Assert.Equal(OrderId, result.Id);
@@ -57,7 +111,7 @@ public sealed class OrderCheckoutTests
         Assert.NotNull(cart.UpdatedAt);
         await _fixture.Carts.Received(1).GetByUserIdAsync(Customer);
         await _fixture.Addresses.Received(1).GetByUserAndIdAsync(Customer, AddressId);
-        await _fixture.UnitOfWork.Received(1).ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _fixture.UnitOfWork.Received(1).ExecuteCheckoutAsync(Customer, Arg.Any<Func<Task>>());
         await _fixture.UnitOfWork.Received(2).SaveChangesAsync(Arg.Any<CancellationToken>());
         Received.InOrder(() =>
         {
@@ -78,7 +132,7 @@ public sealed class OrderCheckoutTests
         cart.Items.Remove(cart.Items.Last());
         _fixture.Pricing.ReturnPrices((7, Price(19.99m, 0m, 19.99m, "Full discount")));
 
-        var result = await _fixture.Service.CreateOrderAsync(Customer, Request(0m));
+        var result = await _fixture.Service.CreateOrderAsync(Customer, await ReviewedRequestAsync(0m));
 
         Assert.Equal(0m, result.TotalAmount);
         Assert.Equal(39.98m, result.Subtotal);
@@ -99,13 +153,17 @@ public sealed class OrderCheckoutTests
 
     [Theory]
     [MemberData(nameof(InvalidRequests))]
-    public async Task CreateOrderAsync_WithInvalidRequest_RejectsBeforeStartingTransaction(int addressId, PaymentMethod method, decimal? expected)
+    public async Task CreateOrderAsync_WithInvalidRequest_RejectsWithoutWrites(int addressId, PaymentMethod method, decimal? expected)
     {
-        var request = new CreateOrderDto { AddressId = addressId, PaymentMethod = method, ExpectedTotalAmount = expected };
+        var request = Request();
+        request.AddressId = addressId;
+        request.PaymentMethod = method;
+        request.ExpectedTotalAmount = expected;
 
         await Assert.ThrowsAsync<BadRequestException>(() => _fixture.Service.CreateOrderAsync(Customer, request));
 
-        await _fixture.UnitOfWork.DidNotReceive().ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _fixture.UnitOfWork.Received(method == PaymentMethod.Card ? 1 : 0)
+            .ExecuteCheckoutAsync(Customer, Arg.Any<Func<Task>>());
         await _fixture.AssertNoWritesAsync();
     }
 
@@ -128,7 +186,7 @@ public sealed class OrderCheckoutTests
 
         await Assert.ThrowsAsync<BadRequestException>(() => _fixture.Service.CreateOrderAsync(Customer, Request()));
 
-        await _fixture.UnitOfWork.Received(1).ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _fixture.UnitOfWork.Received(1).ExecuteCheckoutAsync(Customer, Arg.Any<Func<Task>>());
         Assert.Empty(_fixture.Addresses.ReceivedCalls());
         await _fixture.AssertNoWritesAsync();
     }
@@ -185,7 +243,8 @@ public sealed class OrderCheckoutTests
     {
         var cart = ArrangeCart();
 
-        await Assert.ThrowsAsync<ConflictException>(() => _fixture.Service.CreateOrderAsync(Customer, Request(29.49m)));
+        var request = await ReviewedRequestAsync(29.49m);
+        await Assert.ThrowsAsync<CheckoutConflictException>(() => _fixture.Service.CreateOrderAsync(Customer, request));
 
         Assert.Equal(2, cart.Items.Count);
         Assert.Null(cart.UpdatedAt);
@@ -219,7 +278,8 @@ public sealed class OrderCheckoutTests
         _fixture.Inventory.ApplyStockChangeAsync(9, 4, -1, StockMovementType.OrderPlaced, Arg.Any<string>(), Customer)
             .Returns(Task.FromException<StockMovement>(conflict));
 
-        var error = await Assert.ThrowsAsync<ConflictException>(() => _fixture.Service.CreateOrderAsync(Customer, Request()));
+        var request = await ReviewedRequestAsync();
+        var error = await Assert.ThrowsAsync<ConflictException>(() => _fixture.Service.CreateOrderAsync(Customer, request));
 
         Assert.Same(conflict, error);
         await _fixture.Orders.Received(1).AddAsync(Arg.Any<Order>());
@@ -248,5 +308,20 @@ public sealed class OrderCheckoutTests
         return cart;
     }
 
-    private static CreateOrderDto Request(decimal total = Total) => new() { AddressId = AddressId, ExpectedTotalAmount = total };
+    private async Task<CreateOrderDto> ReviewedRequestAsync(decimal total = Total)
+    {
+        var preview = await _fixture.Service.PreviewAsync(Customer, new CheckoutPreviewRequest { AddressId = AddressId });
+        _fixture.Carts.ClearReceivedCalls();
+        _fixture.Addresses.ClearReceivedCalls();
+        _fixture.Pricing.ClearReceivedCalls();
+        var request = Request(total);
+        request.ConfirmationToken = preview.ConfirmationToken;
+        return request;
+    }
+
+    private static CreateOrderDto Request(decimal total = Total) => new()
+    {
+        AddressId = AddressId, ExpectedTotalAmount = total,
+        IdempotencyKey = Guid.NewGuid().ToString("D"), ConfirmationToken = "fixture-confirmation"
+    };
 }

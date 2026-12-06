@@ -23,9 +23,42 @@ export enum PaymentMethod {
 }
 
 export interface CreateOrderDto {
+  readonly idempotencyKey: string;
+  readonly confirmationToken: string;
   readonly addressId: number;
   readonly paymentMethod: PaymentMethod.CashOnDelivery;
   readonly expectedTotalAmount: number;
+}
+
+export interface CheckoutLine {
+  readonly productId: number;
+  readonly productName: string;
+  readonly quantity: number;
+  readonly unitPrice: number;
+  readonly finalUnitPrice: number;
+  readonly discountId: number | null;
+  readonly discountName: string | null;
+  readonly unitDiscountAmount: number;
+  readonly totalPrice: number;
+  readonly discountAmount: number;
+  readonly finalTotalPrice: number;
+}
+
+export interface CheckoutPreview {
+  readonly purchase: {
+    readonly addressId: number;
+    readonly shippingAddress: OrderShippingAddressDto;
+    readonly paymentMethod: PaymentMethod.CashOnDelivery;
+    readonly currency: string;
+    readonly items: readonly CheckoutLine[];
+    readonly subtotal: number;
+    readonly discountAmount: number;
+    readonly shippingCost: number;
+    readonly taxAmount: number;
+    readonly totalAmount: number;
+  };
+  readonly confirmationToken: string;
+  readonly expiresAt: string;
 }
 
 export interface OrderSummaryDto {

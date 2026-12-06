@@ -43,7 +43,7 @@ public sealed class NumericBoundaryTests(ApiFixture fixture)
 
         // Checkout validates the lines and monetary total independently of CartDto.TotalItems.
         var expected = ((long)int.MaxValue + 1) * 0.01m;
-        var order = await client.PostAsync<OrderDto>("/api/orders", TestData.OrderRequest(address.Id, expected), HttpStatusCode.Created);
+        var order = await client.PostAsync<OrderDto>("/api/orders", await client.PrepareOrderAsync(address.Id, expected), HttpStatusCode.Created);
         Assert.Equal(expected, order.TotalAmount);
         Assert.Equal(2, order.Items.Count);
         await using (var after = fixture.OpenVerificationContext())
@@ -86,14 +86,16 @@ public sealed class NumericBoundaryTests(ApiFixture fixture)
         var session = await fixture.RegisterCustomerAsync();
         using var client = session.OpenClient();
         var address = await client.CreateAddressAsync();
-        var cart = await client.AddCartItemAsync(product.Id, quantity);
+        await client.AddCartItemAsync(product.Id);
+        var preview = await client.PreviewAsync(address.Id);
+        var cart = await client.AddCartItemAsync(product.Id, quantity - 1);
         Assert.Equal(price * quantity, cart.TotalPrice);
         Assert.True(cart.TotalPrice > maxOrderTotal);
 
-        using var rejected = await client.PostAsJsonAsync("/api/orders", TestData.OrderRequest(address.Id, cart.TotalPrice), ct);
+        using var rejected = await client.PostAsJsonAsync("/api/orders", TestData.OrderRequest(preview, cart.TotalPrice), ct);
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         Assert.Equal("application/problem+json", rejected.Content.Headers.ContentType?.MediaType);
-        using var cap = await client.PostAsJsonAsync("/api/orders", TestData.OrderRequest(address.Id, maxOrderTotal), ct);
+        using var cap = await client.PostAsJsonAsync("/api/orders", TestData.OrderRequest(preview, maxOrderTotal), ct);
         await cap.ExpectErrorAsync(HttpStatusCode.BadRequest, "Order subtotal exceeds the allowed limit.");
 
         await using var db = fixture.OpenVerificationContext();

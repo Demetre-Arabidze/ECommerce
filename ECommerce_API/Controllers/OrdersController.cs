@@ -22,6 +22,11 @@ namespace ECommerce_API.Controllers
         // CUSTOMER ENDPOINTS
         // =============================
 
+        [HttpPost("checkout-preview")]
+        [Authorize(Roles = "Customer")]
+        public async Task<IActionResult> Preview([FromBody] CheckoutPreviewRequest request) =>
+            Ok(await _orderService.PreviewAsync(GetCurrentUserId(), request));
+
         [HttpPost]
         [Authorize(Roles = "Customer")]
         public async Task<IActionResult> CreateOrder(

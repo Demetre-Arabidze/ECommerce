@@ -22,7 +22,7 @@ The theme initially follows your system setting. The theme button saves an expli
 
 [Sign in](http://localhost:4200/login) with an authorized test account or open [registration](http://localhost:4200/register). The browser uses the API response from POST /api/auth/login or POST /api/auth/register to establish the session. Registration signs in the Customer assigned by ASP.NET Core Identity. The account page reads GET /api/users/me.
 
-The browser keeps the JWT and session metadata in sessionStorage for the current tab, and a refresh restores them until the server-provided expiry. JavaScript on Nexora's origin can read this storage, so a cross-site scripting flaw could expose the token. Logout clears the browser copy. The backend can still accept an already issued token until it expires. Angular guards control navigation and ASP.NET Core enforces access to the API.
+The browser keeps the JWT and session metadata in sessionStorage for the current tab. Refresh restores the saved session, and the API checks the account and roles when it receives the JWT. An authenticated HTTP 401 clears the session that sent the request. A cross-site scripting flaw on Nexora's origin could expose the saved JWT. Logout clears the browser copy, and the API still accepts other valid copies. See the [authentication security guide](../docs/authentication-security.md) for session invalidation, login protection, and manual checks.
 
 ### Manual verification with authorized accounts
 
@@ -57,14 +57,14 @@ Use an authorized Customer account and a test database approved for cart and wis
 
 ## Checkout and customer orders
 
-Build and restart the backend before testing checkout. The Customer-only `POST /api/orders` now requires an explicit, non-negative decimal `expectedTotalAmount` alongside the shipping `addressId` and `paymentMethod` (`1` for cash on delivery). Use the current cart total after discounts. Delivery and additional tax are zero. If the total changes, the API returns HTTP 409 before saving an order, deducting stock or clearing the cart. A fully discounted order can send zero.
+Checkout fetches a server preview for the selected address. The Customer-only order request includes the reviewed GEL total, confirmation token, and a purchase UUID. Delivery and additional tax are zero, and a fully discounted order can send zero. See the [checkout reliability guide](../docs/checkout-reliability.md) for the API, migration, and local acceptance steps.
 
 1. Sign in as an authorized Customer, open [Checkout](http://localhost:4200/checkout) from a cart with available items, and check that the server’s default address is selected. Use an approved test database before adding or editing an address.
 2. Review the GEL amount and cash-on-delivery payment method. Place an order only on a test database approved for order writes. Check the order number, pending payment, shipping snapshot, and emptied cart badge. Reload the confirmation page and verify that it still loads the same order.
 3. Open [Your orders](http://localhost:4200/orders), check pagination where applicable, and open a detail page. With an approved Pending or Confirmed order, verify that cancellation requires confirmation and that the order then shows Cancelled. Delivered orders link to the existing product review section.
-4. To check price protection with approved test data, change an applicable price or discount after opening checkout. The first submission should return a conflict, refresh the cart, and ask you to confirm the new amount. Confirmation alone should never place the order.
+4. To check confirmation with approved test data, change a price, discount, quantity, or shipping address after opening checkout. The first submission should return a conflict and ask you to review the new preview. Confirm the displayed details, then select Place order again.
 
-Checkout has no server-side idempotency key. The client prevents overlapping submissions within the current session and does not automatically resend a failed order request. If an outcome is uncertain, check order history and refresh the cart before starting another purchase.
+If the response is uncertain, use **Recover order** to submit the exact original request. The recovery record stays in the current browser tab and is shown only for the matching customer. Recovery can open an already committed order after a reload or after the cart has been cleared.
 
 The backend verification executable runs the actual controller, model validation, error middleware, pricing and checkout service with fixture authentication and in-memory repositories. From the repository root, run `dotnet run --project tests/ECommerce.Checkout.Verification -c Release`. It does not start the production API or connect to SQL Server.
 
@@ -73,7 +73,7 @@ The backend verification executable runs the actual controller, model validation
 Open [Your account](http://localhost:4200/account) from the storefront or staff header. Every signed-in user can edit their first and last names and change their password. Customer accounts also get links to saved addresses, orders, and the wishlist. Staff accounts retain the Staff panel link.
 
 1. Sign in with an authorized test account. Open Personal information and cancel an edit, then save an approved name change. Check the updated name in the header. For a staff account, also check the staff header.
-2. In Security, check the validation and visibility controls. Change the password only on a test account approved for that write. Verify the success message, empty password fields, and existing session. The API does not issue a replacement token or revoke previously issued JWTs when changing a password.
+2. In Security, check the validation and visibility controls. Change the password only on an approved test account. A successful change clears the session and opens sign-in with a confirmation. Sign in with the new password to return to Security. A failed change keeps the current session.
 3. As a Customer, add and edit an address using approved test data, set a different default, then cancel and confirm a deletion. Check the default returned by the server and open checkout from a non-empty cart. Checkout should select the current default. Historical order addresses stay as saved at purchase.
 
 ## Staff dashboard

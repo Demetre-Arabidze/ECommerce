@@ -91,6 +91,12 @@ public sealed class ApiFixture : IAsyncLifetime
 
     internal HttpClient CreateClient() => Factory.CreateApiClient();
 
+    internal NexoraWebApplicationFactory CreateRateLimitHost(int loginLimit, int registrationLimit, int windowSeconds) =>
+        new(_database.ConnectionString, Probes, Diagnostics, loginLimit, registrationLimit, windowSeconds);
+
+    internal NexoraWebApplicationFactory CreateCheckoutHost(TimeProvider clock) =>
+        new(_database.ConnectionString, Probes, Diagnostics, checkoutClock: clock);
+
     internal AsyncServiceScope CreateScope() => Factory.Services.CreateAsyncScope();
 
     internal ApplicationDbContext OpenVerificationContext() => new(

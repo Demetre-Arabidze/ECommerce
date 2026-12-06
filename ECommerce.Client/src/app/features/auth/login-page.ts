@@ -20,6 +20,8 @@ export class LoginPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly passwordChanged =
+    this.router.currentNavigation()?.extras.state?.['passwordChanged'] === true;
   protected readonly returnUrl = toSignal(
     inject(ActivatedRoute).queryParamMap.pipe(map((params) => params.get('returnUrl'))),
     { initialValue: null },

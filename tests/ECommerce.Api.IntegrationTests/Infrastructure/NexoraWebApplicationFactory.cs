@@ -15,7 +15,9 @@ using Microsoft.Extensions.Logging;
 namespace ECommerce.Api.IntegrationTests.Infrastructure;
 
 internal sealed class NexoraWebApplicationFactory(
-    string connectionString, DatabaseProbes probes, SqlDiagnostics diagnostics) : WebApplicationFactory<Program>
+    string connectionString, DatabaseProbes probes, SqlDiagnostics diagnostics,
+    int loginLimit = 5000, int registrationLimit = 5000, int windowSeconds = 60,
+    TimeProvider? checkoutClock = null) : WebApplicationFactory<Program>
 {
     internal const string TestEnvironment = "IntegrationTesting";
 
@@ -25,7 +27,11 @@ internal sealed class NexoraWebApplicationFactory(
         ["JwtSettings:Secret"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
         ["JwtSettings:Issuer"] = "NexoraIntegrationTests",
         ["JwtSettings:Audience"] = "NexoraIntegrationClient",
-        ["JwtSettings:AccessTokenExpiryMinutes"] = "15"
+        ["JwtSettings:AccessTokenExpiryMinutes"] = "15",
+        ["AuthenticationSecurity:LoginPermitLimit"] = loginLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["AuthenticationSecurity:RegistrationPermitLimit"] = registrationLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["AuthenticationSecurity:LoginWindowSeconds"] = windowSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["AuthenticationSecurity:RegistrationWindowSeconds"] = windowSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
     };
 
     protected override IHost CreateHost(IHostBuilder builder)
@@ -54,7 +60,10 @@ internal sealed class NexoraWebApplicationFactory(
         {
             services.AddDataProtection().UseEphemeralDataProtectionProvider();
             services.AddSingleton(probes);
-            services.AddDbContext<ApplicationDbContext>(options => options.AddInterceptors(probes));
+            services.AddDbContext<ApplicationDbContext>(options =>
+                options.AddInterceptors(probes, new ApplicationLockProbe(probes)));
+            if (checkoutClock is not null)
+                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(checkoutClock));
             services.Replace(ServiceDescriptor.Scoped<IInventoryRepository, ObservedInventoryRepository>());
             services.Replace(ServiceDescriptor.Scoped<UserManager<ApplicationUser>, ObservedUserManager>());
         });

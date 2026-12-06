@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { environment } from '../../../environments/environment';
 import { PagedResult } from '../../shared/models/paged-result';
-import { CreateOrderDto, OrderDto, OrderSummaryDto } from './order.models';
+import { CheckoutPreview, CreateOrderDto, OrderDto, OrderSummaryDto, PaymentMethod } from './order.models';
 
 @Injectable({ providedIn: 'root' })
 export class OrdersApi {
@@ -11,6 +11,10 @@ export class OrdersApi {
 
   create(request: CreateOrderDto) {
     return this.http.post<OrderDto>(this.url, request);
+  }
+
+  preview(addressId: number, paymentMethod: PaymentMethod) {
+    return this.http.post<CheckoutPreview>(this.url + '/checkout-preview', { addressId, paymentMethod });
   }
 
   listMine(pageNumber: number, pageSize = 10) {

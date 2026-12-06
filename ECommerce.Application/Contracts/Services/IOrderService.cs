@@ -5,6 +5,8 @@ namespace ECommerce.Application.Contracts.Services
 {
     public interface IOrderService
     {
+        Task<CheckoutPreviewDto> PreviewAsync(int userId, CheckoutPreviewRequest request);
+
         Task<OrderDto> CreateOrderAsync(int userId,CreateOrderDto request);
 
         Task<OrderDto> GetMyOrderByIdAsync(int userId,int orderId);

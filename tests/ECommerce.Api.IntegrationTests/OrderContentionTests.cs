@@ -11,7 +11,7 @@ namespace ECommerce.Api.IntegrationTests;
 [Collection(ApiCollection.Name)]
 public sealed class OrderContentionTests(ApiFixture fixture)
 {
-    [Fact(Explicit = true)]
+    [Fact]
     public async Task Cor03_FinalUnitCheckoutCommitsExactlyOneOrderAndRejectsTheOtherAsConflict()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -25,10 +25,19 @@ public sealed class OrderContentionTests(ApiFixture fixture)
         var rightAddress = await right.CreateAddressAsync();
         var leftCart = await left.AddCartItemAsync(product.Id);
         var rightCart = await right.AddCartItemAsync(product.Id);
+        var leftPurchase = await left.PrepareOrderAsync(leftAddress.Id, leftCart.TotalPrice);
+        var rightPurchase = await right.PrepareOrderAsync(rightAddress.Id, rightCart.TotalPrice);
 
+        static async Task<HttpResponseMessage> PlaceAsync(HttpClient client, CreateOrderDto request, CancellationToken token)
+        {
+            var response = await client.PostAsJsonAsync("/api/orders", request, token);
+            if (response.StatusCode == HttpStatusCode.Conflict)
+                await response.ExpectCheckoutConflictAsync("checkout_contention");
+            return response;
+        }
         var outcome = await fixture.AtStockWriteAsync(
-            token => left.PostAsJsonAsync("/api/orders", TestData.OrderRequest(leftAddress.Id, leftCart.TotalPrice), token),
-            token => right.PostAsJsonAsync("/api/orders", TestData.OrderRequest(rightAddress.Id, rightCart.TotalPrice), token));
+            token => PlaceAsync(left, leftPurchase, token),
+            token => PlaceAsync(right, rightPurchase, token));
 
         await using var db = fixture.OpenVerificationContext();
         var order = Assert.Single(await db.Orders.AsNoTracking()
@@ -78,7 +87,7 @@ public sealed class OrderContentionTests(ApiFixture fixture)
         var address = await customer.CreateAddressAsync();
         var cart = await customer.AddCartItemAsync(product.Id, quantity: 2);
         var order = await customer.PostAsync<OrderDto>("/api/orders",
-            TestData.OrderRequest(address.Id, cart.TotalPrice), HttpStatusCode.Created);
+            await customer.PrepareOrderAsync(address.Id, cart.TotalPrice), HttpStatusCode.Created);
         var ownPath = $"/api/orders/my/{order.Id}/cancel";
         var staffPath = $"/api/orders/{order.Id}/cancel";
 

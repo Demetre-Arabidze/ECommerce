@@ -101,11 +101,11 @@ The collection runs test cases serially. Each race uses two independent HTTP req
 | Audit finding | Local observation |
 | --- | --- |
 | COR-02 | Concurrent first-cart creation and same-product line insertion returned HTTP 200/500 with SQL unique-index error 2601. Two increments of 2 and 3 on an existing quantity of 1 both returned HTTP 200, while the committed quantity reflected only one increment. First-wishlist creation and duplicate addition also returned 200/500 with error 2601. Distinct products added to existing carts and wishlists both persisted, and a sequential duplicate wishlist addition returned 409. |
-| COR-03 | The competing checkout returned 201/500. Stock-out and cancellation returned 200/500. First-address creation returned 201/500 and switching the default returned 204/500. SQL error 1205 identified a deadlock victim. The winning operations committed one order or movement as applicable, preserved the unsuccessful checkout's cart, and left a single default address. A later repeat cancellation returned 409 without another restoration. The status order can vary. |
+| COR-03 | Before Phase 9.7.6 the competing checkout returned 201/500. The final-unit checkout case now expects 201/409 and runs in the standard suite. Stock-out, cancellation, first-address creation and switching the default still have explicit regressions for SQL deadlocks. |
 | COR-04 | A 151-character product name and a 501-character image URL returned 500 with SQL truncation error 2628. A null description returned 500 with SQL error 515. None of those three requests persisted a row. A price of 19.995 returned 201 and was stored as 20.00. The 150-character name, 500-character URL, and maximum product DTO price of 999,999,999.99 were accepted and stored exactly. A price one cent higher returned 400. |
 | COR-05 | Deleting a category referenced only by a discount returned 500 with the application error envelope and SQL foreign-key error 547. The category and discount both remained. |
 | COR-06 | After both parent checks passed, the two reparent requests returned 200 and committed a two-node cycle. Two primary-image selections returned 204 and committed two primary images for one product. |
-| COR-07 | A failed Identity result returned 500, removed the already committed user, and allowed the email to register again. That is compensating cleanup. An exception from the same role assignment left a roleless user and the retry returned 409. |
+| COR-07 | Before Phase 9.7.5, a failed Identity result triggered compensating deletion after the account committed. An exception left a roleless user and the retry returned 409. Phase 9.7.5 resolved both paths with a registration transaction and verified rollback in the standard suite. |
 | COR-08 | Adding one item to a cart already containing `int.MaxValue` units returned 500 during response serialization. A GET also returned 500. Both quantities had committed, even though the two-line total of 21,474,836.48 fit the checkout money contract and checkout using that total succeeded. The order subtotal guard still rejected values beyond `decimal(18,2)` before writing. |
 
 Run the SQL regressions separately. These cases keep the desired response and persisted-state assertions and are explicit while the documented defects are open. Each API run uses a new private database and instance. To reproduce one finding, replace `Cor0` with the specific ID in the test name, for example `Cor03`. After a fix, verify the expected response and committed state and enable the case in the standard suite. If a fix serializes requests earlier than the current gate, move the test synchronization to a point where both requests can still overlap.
@@ -118,10 +118,42 @@ dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualif
 
 ### Remaining stabilization and later coverage
 
-- The bounded login probe did not reproduce the prior intermittent HTTP 500. Its original cause remains unconfirmed. The existing host applies all migrations and verifies the three Identity roles before issuing requests. The probe uses the initialized host, so it does not rule out startup-related or environment-specific failures. SEC-01 and SEC-02 remain for the authentication security phase.
-- Prioritize registration atomicity with authentication security, then checkout confirmation and replay (COR-01) and SQL contention handling (COR-03). Fix lost accepted cart increments and catalog invariants next, followed by the validation, discount-reference, and cart numeric contracts. Define consistent quantity and money bounds at request, aggregate, and storage boundaries so a write cannot succeed and subsequently make its resource unreadable.
+- The bounded login probe did not reproduce the prior intermittent HTTP 500. Its original cause remains unconfirmed. The existing host applies all migrations and verifies the three Identity roles before issuing requests. The probe uses the initialized host, so it does not rule out startup-related or environment-specific failures.
+- Prioritize concurrent cart and wishlist writes, remaining expected SQL contention, and catalog invariants next, followed by the validation, discount-reference, and cart numeric contracts. Define consistent quantity and money bounds at request, aggregate, and storage boundaries so a write cannot succeed and subsequently make its resource unreadable.
 - While the cart total count is an `int`, enforce the lower of the chosen business cap and `int.MaxValue` on the aggregate before a write. Use a wider intermediate when adding quantities. Keep line quantities within available stock. Enforce two fractional digits at API boundaries and align accepted prices and totals with the product DTO cap and the `decimal(18,2)` order columns.
 - The two-request races cover specific SQL interleavings. Mixed adjustment and checkout loads, wider contention, and concurrency on other SQL Server configurations remain unmeasured. Keep broader role matrices, scheduled discount edges, staff catalog query counts, delivered-order review eligibility, duplicate review races, moderation aggregate checks, and browser coverage for later work.
+
+## Phase 9.7.5 authentication regressions
+
+| Suite | Coverage |
+| --- | --- |
+| `AuthenticationTests` and `JwtAccountSecurityTests` | Real JWTs, signature and expiry checks, missing account version, password changes, disabled or deleted accounts, role changes and restoration, and out-of-band membership changes. |
+| `LoginProtectionTests` | Identity lockout for all three roles, failure counts and reset, expiry, and survival of already-issued sessions. A fresh test host with small limits exercises the real login and registration middleware, independent policies, CORS, the retry header, and window recovery. The broad integration host uses higher test-only limits. |
+| `RegistrationIntegrityTests` | Both COR-07 fault paths run normally. The thrown-exception row was promoted from explicit. The tests prove the user write exists inside the transaction and is invisible to an independent committed reader, then verify rollback and successful registration afterward. A pair of differently cased requests overlaps before the SQL lock and verifies one committed Customer and one HTTP 409. |
+| Angular account and authentication specs | Failed password changes preserve the session. Successful changes and revoked-session responses clear it and open sign-in. The login page handles 429 with and without retry information and sends no automatic retry. |
+
+Run the API authentication tests against the usual private LocalDB fixture.
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~AuthenticationTests|FullyQualifiedName~JwtAccountSecurityTests|FullyQualifiedName~LoginProtectionTests|FullyQualifiedName~RegistrationIntegrityTests' -- xUnit.DiagnosticMessages=true
+```
+
+See the [authentication security guide](../docs/authentication-security.md) for settings, session behavior, and manual acceptance.
+
+## Phase 9.7.6 checkout reliability regressions
+
+- **COR-01.** The preview and placement suites check complete purchase confirmation, rejection of same-total mutations, customer-bound and expiring tokens, no preview writes, restored requests after an ambiguous response, and one purchase per customer/key across concurrent requests and host restarts.
+- **Checkout-specific COR-03.** `Cor03_FinalUnitCheckoutCommitsExactlyOneOrderAndRejectsTheOtherAsConflict` is an ordinary test. It verifies the coded SQL contention conflict, one deduction and one order, and the losing cart. The other contention regressions remain explicit.
+- **COR-08.** The existing explicit cart overflow test now obtains a checkout preview directly after the cart API returns 500. It still verifies both committed cart rows and that the order can be placed. The Application regression remains explicit.
+- The Application suite covers deterministic snapshot encoding and replay with no writes. The Angular checkout spec checks preview replacement and cancellation, recovery with the original UUID and request, fresh confirmation, and account isolation. The console verifier uses its in-memory test confirmation implementation and the actual preview route.
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~Checkout|FullyQualifiedName~OrderRollbackTests' -- xUnit.DiagnosticMessages=true
+```
+
+See the [checkout reliability guide](../docs/checkout-reliability.md) for the API and migration.
 
 ## GitHub Actions CI
 

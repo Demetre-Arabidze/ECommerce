@@ -5,6 +5,7 @@
         string GenerateToken(
             int userId,
             string email,
-            IList<string> roles);
+            IList<string> roles,
+            string securityVersion);
     }
 }

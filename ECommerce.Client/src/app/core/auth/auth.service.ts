@@ -61,7 +61,17 @@ export class AuthService {
   }
 
   changePassword(request: ChangePasswordDto): Observable<ChangePasswordResponseDto> {
-    return this.http.put<ChangePasswordResponseDto>(this.profileUrl + '/password', request);
+    return defer(() => {
+      const session = this.activeSession();
+      if (!session) return EMPTY;
+      return this.http.put<ChangePasswordResponseDto>(this.profileUrl + '/password', request).pipe(
+        tap(() => {
+          if (this.session() !== session) return;
+          this.clearSession();
+          this.redirectToLogin({ passwordChanged: true });
+        }),
+      );
+    });
   }
 
   activeSession(): AuthSession | null {
@@ -202,9 +212,10 @@ export class AuthService {
     }
   }
 
-  private redirectToLogin(): void {
+  private redirectToLogin(state?: { passwordChanged: true }): void {
     void this.router.navigateByUrl(loginDestination(this.router, this.router.url), {
       replaceUrl: true,
+      ...(state ? { state } : {}),
     });
   }
 }

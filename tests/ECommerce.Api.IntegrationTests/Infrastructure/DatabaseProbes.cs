@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using ECommerce.Application.Contracts.Repositories;
 using ECommerce.Domain.Entities;
 using ECommerce.Domain.Enums;
@@ -16,6 +17,8 @@ internal sealed class DatabaseProbes : SaveChangesInterceptor
     internal Func<ApplicationDbContext, CancellationToken, Task>? BeforeSave { get; set; }
     internal Func<StockWrite, Task>? BeforeStock { get; set; }
     internal Func<ApplicationDbContext, int, Task>? BeforeCustomerRole { get; set; }
+    internal Func<ApplicationDbContext, CancellationToken, Task>? BeforeRegistrationLock { get; set; }
+    internal Func<ApplicationDbContext, CancellationToken, Task>? BeforeCheckoutLock { get; set; }
     internal string? RegistrationEmail { get; set; }
 
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
@@ -24,6 +27,24 @@ internal sealed class DatabaseProbes : SaveChangesInterceptor
         if (BeforeSave is { } beforeSave && eventData.Context is ApplicationDbContext db)
         {
             await beforeSave(db, cancellationToken);
+        }
+
+        return result;
+    }
+}
+
+internal sealed class ApplicationLockProbe(DatabaseProbes probes) : DbCommandInterceptor
+{
+    public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+        CancellationToken cancellationToken = default)
+    {
+        if (eventData.Context is ApplicationDbContext db
+            && command.CommandText.Contains("sys.sp_getapplock", StringComparison.Ordinal))
+        {
+            var beforeLock = command.CommandText.Contains("@checkoutLockResult", StringComparison.Ordinal)
+                ? probes.BeforeCheckoutLock : probes.BeforeRegistrationLock;
+            if (beforeLock is not null) await beforeLock(db, cancellationToken);
         }
 
         return result;

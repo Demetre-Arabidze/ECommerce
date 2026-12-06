@@ -141,6 +141,30 @@ describe('Nexora authentication pages', () => {
     http.expectOne({ method: 'GET', url: dashboardUrl }).flush(emptyDashboard);
   });
 
+  it.each([
+    ['27', 'Try again in 27 seconds.'],
+    [null, 'Try again shortly.'],
+  ])('explains sign-in rate limiting with Retry-After %s and does not retry', async (header, message) => {
+    const harness = await open('/login?returnUrl=%2Fcart');
+    setField(harness, 'login-email', 'shopper@example.test');
+    setField(harness, 'login-password', 'FixturePassword1');
+    submit(harness);
+    http.expectOne({ method: 'POST', url: api + '/auth/login' }).flush(null, {
+      status: 429,
+      statusText: 'Too Many Requests',
+      headers: header === null ? {} : { 'Retry-After': header },
+    });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    const alert = harness.routeNativeElement?.querySelector('app-auth-frame form [role=alert]');
+    expect(alert?.textContent).toContain('Too many sign-in attempts.');
+    expect(alert?.textContent).toContain(message);
+    expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fcart');
+    expect(TestBed.inject(AuthService).isAuthenticated()).toBe(false);
+    http.expectNone(api + '/auth/login');
+  });
+
   it('enforces required names, Identity password rules and password confirmation', async () => {
     const harness = await open('/register');
     enterRegistration(harness);

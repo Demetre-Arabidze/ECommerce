@@ -4,11 +4,13 @@ using ECommerce.Application.Contracts.Services;
 using ECommerce.Application.Mappings;
 using ECommerce.Application.Services;
 using ECommerce.Infrastructure.Configuration;
+using ECommerce.Infrastructure.Checkout;
 using ECommerce.Infrastructure.Data;
 using ECommerce.Infrastructure.Data.Seeder;
 using ECommerce.Infrastructure.Identity;
 using ECommerce.Infrastructure.Queries;
 using ECommerce.Infrastructure.Repositories;
+using ECommerce_API.Authentication;
 using ECommerce_API.Middlewares;
 using Mapster;
 using MapsterMapper;
@@ -16,10 +18,15 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Net.Http.Headers;
 using Microsoft.OpenApi;
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
+var authenticationSecurity = builder.Configuration.GetSection(AuthenticationSecurityOptions.SectionName)
+    .Get<AuthenticationSecurityOptions>() ?? new AuthenticationSecurityOptions();
+Validator.ValidateObject(authenticationSecurity, new ValidationContext(authenticationSecurity), validateAllProperties: true);
 
 // Database
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
@@ -37,7 +44,11 @@ builder.Services
         options.Password.RequireNonAlphanumeric = false;
 
         options.User.RequireUniqueEmail = true;
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = authenticationSecurity.FailedAttempts;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(authenticationSecurity.LockoutMinutes);
     })
+    .AddUserStore<NexoraUserStore>()
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddDefaultTokenProviders();
 
@@ -71,6 +82,10 @@ builder.Services.Configure<JwtSettings>(
     builder.Configuration.GetSection("JwtSettings"));
 
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddSingleton<AccountSecurityVersion>();
+builder.Services.AddScoped<JwtAccountValidator>();
+builder.Services.AddScoped<JwtAccountEvents>();
+builder.Services.AddAuthenticationRateLimits(authenticationSecurity);
 
 builder.Services.AddScoped<IAuthService, AuthService>();
 
@@ -107,6 +122,8 @@ builder.Services.AddScoped<IAddressService, AddressService>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 
 builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ICheckoutConfirmation, CheckoutConfirmation>();
 
 builder.Services.AddScoped<IProductReviewRepository,ProductReviewRepository>();
 
@@ -135,6 +152,8 @@ builder.Services
     })
     .AddJwtBearer(options =>
     {
+        options.EventsType = typeof(JwtAccountEvents);
+        options.IncludeErrorDetails = false;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -193,7 +212,8 @@ builder.Services.AddCors(options =>
         policy
             .WithOrigins("http://localhost:4200")
             .AllowAnyHeader()
-            .AllowAnyMethod();
+            .AllowAnyMethod()
+            .WithExposedHeaders(HeaderNames.RetryAfter);
     });
 });
 
@@ -224,6 +244,8 @@ app.UseHttpsRedirection();
 app.UseRouting();
 
 app.UseCors("AngularClient");
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 

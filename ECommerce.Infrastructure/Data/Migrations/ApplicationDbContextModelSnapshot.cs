@@ -240,6 +240,12 @@ namespace ECommerce.Infrastructure.Data.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<Guid?>("CheckoutKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CheckoutRequestFingerprint")
+                        .HasColumnType("char(64)");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -307,10 +313,16 @@ namespace ECommerce.Infrastructure.Data.Migrations
 
                     b.HasIndex("CreatedAt");
 
+                    b.HasIndex("UserId", "CheckoutKey")
+                        .IsUnique()
+                        .HasFilter("[CheckoutKey] IS NOT NULL");
+
                     b.HasIndex("UserId", "CreatedAt");
 
                     b.ToTable("Orders", t =>
                         {
+                            t.HasCheckConstraint("CK_Orders_CheckoutIdentity", "([CheckoutKey] IS NULL AND [CheckoutRequestFingerprint] IS NULL) OR ([CheckoutKey] IS NOT NULL AND [CheckoutRequestFingerprint] IS NOT NULL AND [CheckoutKey] <> '00000000-0000-0000-0000-000000000000')");
+
                             t.HasCheckConstraint("CK_Orders_DiscountAmount", "[DiscountAmount] >= 0 AND [DiscountAmount] <= [Subtotal]");
 
                             t.HasCheckConstraint("CK_Orders_ShippingCost", "[ShippingCost] >= 0");

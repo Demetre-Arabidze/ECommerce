@@ -6,6 +6,8 @@ namespace ECommerce.Application.Contracts.Repositories
 {
     public interface IOrderRepository : IGenericRepository<Order>
     {
+        Task<Order?> GetByCheckoutKeyAsync(int userId, Guid key);
+
         Task<Order?> GetByUserAndIdAsync(int userId,int orderId);
 
         Task<PagedResult<Order>> GetByUserIdAsync(int userId,int pageNumber,int pageSize);

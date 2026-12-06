@@ -21,12 +21,22 @@ internal sealed class OrderFixture
     internal IGenericRepository<CartItem> CartItems { get; } = Substitute.For<IGenericRepository<CartItem>>();
     internal IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>();
     internal IPricingService Pricing { get; } = Substitute.For<IPricingService>();
+    internal ICheckoutConfirmation Confirmation { get; } = Substitute.For<ICheckoutConfirmation>();
     internal OrderService Service { get; }
 
     internal OrderFixture()
     {
         UnitOfWork.RunTransactionCallbacks();
-        Service = new(Orders, Carts, Addresses, Inventory, CartItems, UnitOfWork, CommerceFixtures.CreateMapper(), Pricing);
+        UnitOfWork.ExecuteCheckoutAsync(Arg.Any<int>(), Arg.Any<Func<Task>>())
+            .Returns(call => call.Arg<Func<Task>>()());
+        var fingerprint = string.Empty;
+        Confirmation.Issue(Arg.Any<int>(), Arg.Any<string>()).Returns(call =>
+        {
+            fingerprint = call.Arg<string>();
+            return ("fixture-confirmation", DateTimeOffset.UtcNow.AddMinutes(10));
+        });
+        Confirmation.Validate(Arg.Any<int>(), "fixture-confirmation").Returns(_ => fingerprint);
+        Service = new(Orders, Carts, Addresses, Inventory, CartItems, UnitOfWork, CommerceFixtures.CreateMapper(), Pricing, Confirmation);
     }
 
     internal static Order HistoricalOrder(OrderStatus status = OrderStatus.Pending, PaymentStatus payment = PaymentStatus.Pending) => new()

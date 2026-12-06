@@ -4,6 +4,8 @@ export interface ApiError {
   readonly status: number | null;
   readonly message: string;
   readonly fieldErrors: Readonly<Record<string, readonly string[]>>;
+  readonly retryAfterSeconds?: number;
+  readonly code?: string;
 }
 
 export function normalizeHttpError(error: unknown): ApiError {
@@ -23,11 +25,15 @@ export function normalizeHttpError(error: unknown): ApiError {
   const body: unknown = error.error;
   const details = isRecord(body) ? body : {};
   const message = [details['Message'], details['detail'], details['title']].find(isMessage);
+  const retryAfter = error.status === 429 ? error.headers.get('Retry-After') : null;
+  const seconds = retryAfter !== null && /^\d+$/.test(retryAfter) ? Number(retryAfter) : NaN;
 
   return {
     status: error.status,
     message: message ?? `The API request failed (HTTP ${error.status}).`,
     fieldErrors: readFieldErrors(details['errors']),
+    ...(isMessage(details['Code']) ? { code: details['Code'] } : {}),
+    ...(Number.isSafeInteger(seconds) && seconds > 0 ? { retryAfterSeconds: seconds } : {}),
   };
 }
 

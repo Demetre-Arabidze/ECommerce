@@ -25,7 +25,7 @@ public sealed class MutationOwnershipTests(ApiFixture fixture)
         var product = await staff.StockedProductAsync("Order ownership");
         var address = await owner.CreateAddressAsync();
         var cart = await owner.AddCartItemAsync(product.Id);
-        var order = await owner.PostAsync<OrderDto>("/api/orders", TestData.OrderRequest(address.Id, cart.TotalPrice), HttpStatusCode.Created);
+        var order = await owner.PostAsync<OrderDto>("/api/orders", await owner.PrepareOrderAsync(address.Id, cart.TotalPrice), HttpStatusCode.Created);
 
         using var denied = await other.PutAsync($"/api/orders/my/{order.Id}/cancel", null, ct);
         await denied.ExpectErrorAsync(HttpStatusCode.NotFound, "Order not found.");

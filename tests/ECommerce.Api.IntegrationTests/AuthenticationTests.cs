@@ -44,6 +44,10 @@ public sealed class AuthenticationTests(ApiFixture fixture)
         Assert.NotNull(user);
         Assert.Equal(registration.UserId, user.Id);
         Assert.Equal(new[] { "Customer" }, await users.GetRolesAsync(user));
+        var token = new JwtSecurityTokenHandler().ReadJwtToken(registration.Token);
+        Assert.Contains(AccountSecurityVersion.ClaimType, token.Claims.Select(claim => claim.Type));
+        var exposesStamp = token.Claims.Any(claim => claim.Value == user.SecurityStamp);
+        Assert.False(exposesStamp, "The token must omit the raw security stamp.");
     }
 
     [Fact]

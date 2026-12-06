@@ -5,5 +5,7 @@
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
         Task ExecuteInTransactionAsync(Func<Task> operation);
+
+        Task ExecuteCheckoutAsync(int userId, Func<Task> operation);
     }
 }

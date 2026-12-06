@@ -252,7 +252,7 @@ describe('Customer account area', () => {
     http.expectNone(passwordUrl);
   });
 
-  it('handles an incorrect current password and clears and remasks the form after a single successful write', async () => {
+  it('keeps the session on password failure and requires sign-in after a single successful write', async () => {
     const harness = await open('/account/security', ['Admin']);
     const shell = harness.routeNativeElement!;
     const auth = TestBed.inject(AuthService);
@@ -272,6 +272,8 @@ describe('Customer account area', () => {
     expect(shell.querySelector('#security-current-password-error')?.textContent).toContain(
       'incorrect',
     );
+    expect(auth.activeSession()).toBe(session);
+    expect(sessionStorage.getItem(SESSION_KEY)).toBe(persisted);
     set(shell, 'security-current-password', 'CorrectFixturePassword1');
     button(shell, 'Show new password').click();
     harness.detectChanges();
@@ -286,21 +288,32 @@ describe('Customer account area', () => {
     });
     write.flush({ message: 'Password changed successfully.' });
     await settle(harness);
-    expect(shell.querySelector('app-security-page [role=status]')?.textContent).toContain(
-      'Password changed successfully',
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/login?returnUrl=%2Faccount%2Fsecurity');
+    expect(harness.routeNativeElement?.querySelector('[role=status]')?.textContent).toContain(
+      'Password changed. Sign in again with your new password.',
     );
-    expect(
-      [...shell.querySelectorAll<HTMLInputElement>('app-security-page input')].map((input) => [
-        input.value,
-        input.type,
-      ]),
-    ).toEqual([
-      ['', 'password'],
-      ['', 'password'],
-      ['', 'password'],
-    ]);
-    expect(auth.activeSession()).toBe(session);
-    expect(sessionStorage.getItem(SESSION_KEY)).toBe(persisted);
+    expect(harness.routeNativeElement?.querySelector<HTMLInputElement>('#login-password')?.value).toBe('');
+    expect(auth.activeSession()).toBeNull();
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+    http.expectNone(api + '/auth/login');
+  });
+
+  it('clears a revoked session on a password request and returns to sign-in without success feedback', async () => {
+    const harness = await open('/account/security', ['Admin']);
+    const shell = harness.routeNativeElement!;
+    set(shell, 'security-current-password', 'FixturePassword1');
+    set(shell, 'security-new-password', 'NewFixturePassword2');
+    set(shell, 'security-confirm-password', 'NewFixturePassword2');
+    submit(shell, 'app-security-page');
+    http.expectOne(passwordUrl).flush(null, { status: 401, statusText: 'Unauthorized' });
+    await settle(harness);
+
+    expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Faccount%2Fsecurity');
+    expect(harness.routeNativeElement?.textContent).not.toContain('Password changed.');
+    expect(TestBed.inject(AuthService).activeSession()).toBeNull();
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+    http.expectNone(passwordUrl);
   });
 
   it('loads an empty address collection and creates a new address with the reused form', async () => {
@@ -434,6 +447,21 @@ describe('Customer account area', () => {
       shell.querySelector<HTMLInputElement>('input[name="shipping-address"][value="7"]')?.checked,
     ).toBe(true);
     expect(shell.querySelector('input[name="shipping-address"][value="8"]')).toBeNull();
+    const preview = http.expectOne({ method: 'POST', url: api + '/orders/checkout-preview' });
+    expect(preview.request.body).toEqual({ addressId: home.id, paymentMethod: 1 });
+    const reviewed = cartResponse();
+    preview.flush({
+      confirmationToken: 'v1.' + 'a'.repeat(96),
+      expiresAt: '2030-01-01T00:00:00Z',
+      purchase: {
+        addressId: home.id, shippingAddress: home, paymentMethod: 1, currency: 'GEL',
+        items: reviewed.items.map((item) => ({ ...item, discountId: 5 })),
+        subtotal: reviewed.subtotal, discountAmount: reviewed.discountAmount,
+        shippingCost: 0, taxAmount: 0, totalAmount: reviewed.totalPrice,
+      },
+    });
+    await settle(harness);
+    expect(shell.querySelector('.summary')?.textContent).toContain(home.addressLine);
   });
 
   it('shows address load errors and reconciles a conflict without another mutation', async () => {

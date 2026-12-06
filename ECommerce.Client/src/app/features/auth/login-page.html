@@ -1,4 +1,7 @@
 <app-auth-frame heading="Sign in">
+  @if (passwordChanged) {
+    <p role="status">Password changed. Sign in again with your new password.</p>
+  }
   <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="pending()" novalidate>
     <fieldset class="fields" [disabled]="pending()">
       <legend class="visually-hidden">Nexora sign-in details</legend>
@@ -21,7 +24,18 @@
     </fieldset>
 
     @if (error(); as failure) {
-      <p class="submission-error" role="alert">{{ failure.message }}</p>
+      <p class="submission-error" role="alert">
+        @if (failure.status === 429) {
+          Too many sign-in attempts.
+          @if (failure.retryAfterSeconds; as seconds) {
+            Try again in {{ seconds }} {{ seconds === 1 ? 'second' : 'seconds' }}.
+          } @else {
+            Try again shortly.
+          }
+        } @else {
+          {{ failure.message }}
+        }
+      </p>
     }
 
     <button class="button submit" type="submit" [disabled]="pending()">

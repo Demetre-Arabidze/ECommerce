@@ -67,9 +67,19 @@ namespace ECommerce.Infrastructure.Data.Configurations
             builder.HasIndex(o => o.CreatedAt);
 
             builder.HasIndex(o => new { o.UserId, o.CreatedAt });
+            builder.HasIndex(o => new { o.UserId, o.CheckoutKey })
+                .IsUnique()
+                .HasFilter("[CheckoutKey] IS NOT NULL");
+
+            builder.Property(o => o.CheckoutRequestFingerprint).HasColumnType("char(64)");
 
             builder.ToTable(t =>
             {
+                t.HasCheckConstraint("CK_Orders_CheckoutIdentity",
+                    "([CheckoutKey] IS NULL AND [CheckoutRequestFingerprint] IS NULL) OR " +
+                    "([CheckoutKey] IS NOT NULL AND [CheckoutRequestFingerprint] IS NOT NULL " +
+                    "AND [CheckoutKey] <> '00000000-0000-0000-0000-000000000000')");
+
                 t.HasCheckConstraint(
                     "CK_Orders_Subtotal",
                     "[Subtotal] >= 0");

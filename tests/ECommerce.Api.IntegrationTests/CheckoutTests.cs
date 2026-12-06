@@ -95,7 +95,7 @@ public sealed class CheckoutTests(ApiFixture fixture)
 
         using var response = await customer.PostAsJsonAsync("/api/orders", checkout.Request(checkout.Cart.TotalPrice + 0.01m), TestCancellation);
 
-        await response.ExpectErrorAsync(HttpStatusCode.Conflict,
+        await response.ExpectCheckoutConflictAsync("checkout_confirmation_required",
             "Your order total has changed. Review the updated cart total before placing your order.");
 
         await using var db = fixture.OpenVerificationContext();
@@ -133,16 +133,15 @@ public sealed class CheckoutTests(ApiFixture fixture)
         Assert.True(cart.CanCheckout);
         Assert.Equal(Quantity, cart.TotalItems);
         Assert.Equal(39.98m, cart.TotalPrice);
-        return new Checkout(session.UserId, product, address, cart);
+        var preview = await customer.PreviewAsync(address.Id);
+        Assert.Equal(cart.TotalPrice, preview.Purchase.TotalAmount);
+        Assert.Equal(address.AddressLine, preview.Purchase.ShippingAddress.AddressLine);
+        Assert.Equal("GEL", preview.Purchase.Currency);
+        return new Checkout(session.UserId, product, address, cart, preview);
     }
 
-    private sealed record Checkout(int UserId, ProductDto Product, AddressDto Address, CartDto Cart)
+    private sealed record Checkout(int UserId, ProductDto Product, AddressDto Address, CartDto Cart, CheckoutPreviewDto Preview)
     {
-        internal CreateOrderDto Request(decimal expectedTotal) => new()
-        {
-            AddressId = Address.Id,
-            PaymentMethod = PaymentMethod.CashOnDelivery,
-            ExpectedTotalAmount = expectedTotal
-        };
+        internal CreateOrderDto Request(decimal expectedTotal) => TestData.OrderRequest(Preview, expectedTotal);
     }
 }

@@ -1,6 +1,6 @@
 @let state = cart.state();
 @let basket = state.data;
-@let failure = issue();
+@let reviewed = preview();
 @if (customer()) {
   <div class="purchase-page">
     <header class="page-top">
@@ -15,65 +15,52 @@
       </ol>
     </nav>
 
-    @if (failure) {
-      <div class="notice" role="alert">
-        @if (failure.uncertain) {
-          <strong>We could not confirm whether your order was placed.</strong>
-          <p>
-            Your order may already exist. Check your order history before trying to place another
-            order.
-          </p>
-          <div class="actions">
-            <a class="button button--secondary" routerLink="/orders">Check order history</a>
-            <button
-              type="button"
-              class="button button--secondary"
-              [disabled]="cart.busy()"
-              (click)="cart.refresh()"
-            >
-              Refresh cart
-            </button>
-          </div>
+    @if (attempt()) {
+      <div class="notice" role="status">
+        @if (placing()) {
+          <strong>Checking your purchase…</strong>
+          <p>The same purchase request is sent on any retry.</p>
         } @else {
-          <p>{{ failure.error.message }}</p>
-          @if (failure.error.status === 404) {
-            <p>Select another shipping address or add one to continue.</p>
+          <strong>Your purchase is awaiting confirmation.</strong>
+          <p>This order may already exist. Recover it using the original purchase request.</p>
+          @if (issue(); as failure) {
+            <p>{{ failure.message }}</p>
           }
+          <div class="actions">
+            <button type="button" class="button" [disabled]="cart.busy()" (click)="recover()">
+              Recover order
+            </button>
+            <a class="button button--secondary" routerLink="/orders">Check order history</a>
+          </div>
         }
       </div>
+    } @else if (issue(); as failure) {
+      <div class="notice" role="alert">{{ failure.message }}</div>
     }
+
     @if (state.loading || (cart.busy() && !placing())) {
       <app-content-state kind="loading" title="Checking your cart…" />
     }
     @if (state.loadError; as error) {
-      <app-content-state
-        kind="error"
-        title="Your cart could not be refreshed."
-        [description]="error.message"
-      >
-        <button type="button" class="button button--secondary" (click)="cart.refresh()">
-          Try again
-        </button>
+      <app-content-state kind="error" title="Your cart could not be refreshed." [description]="error.message">
+        <button type="button" class="button button--secondary" (click)="cart.refresh()">Try again</button>
       </app-content-state>
     } @else if (basket) {
-      @if (basket.items.length === 0 && !state.loading) {
+      @if (basket.items.length === 0 && !state.loading && !attempt()) {
         <app-content-state kind="empty" title="Your cart is empty.">
           <a class="button" routerLink="/products">Browse products</a>
         </app-content-state>
-      } @else if (!basket.canCheckout && !state.loading) {
-        <app-content-state
-          kind="error"
-          title="Some items are unavailable."
-          description="Update the quantities or remove unavailable items before checking out."
-        >
+      } @else if (!basket.canCheckout && !state.loading && !attempt()) {
+        <app-content-state kind="error" title="Some items are unavailable."
+          description="Update the quantities or remove unavailable items before checking out.">
           <a class="button button--secondary" routerLink="/cart">Review cart</a>
         </app-content-state>
-      } @else if (basket.canCheckout && (!cart.busy() || placing() || failure)) {
+      } @else if (basket.canCheckout && (!cart.busy() || attempt() || issue())) {
         <div class="purchase-layout" [attr.aria-busy]="placing() ? 'true' : null">
           <div class="sections">
             <section class="panel" aria-labelledby="shipping-heading">
               <h2 id="shipping-heading">Shipping address</h2>
-              <app-shipping-addresses [locked]="placing()" />
+              <app-shipping-addresses [locked]="!!attempt()" />
             </section>
             <section class="panel" aria-labelledby="payment-heading">
               <h2 id="payment-heading">Payment method</h2>
@@ -81,77 +68,57 @@
               <p class="muted">Pay when your order arrives.</p>
             </section>
           </div>
-          <aside class="panel summary" aria-labelledby="checkout-summary">
-            <h2 id="checkout-summary">Order summary</h2>
-            <ul class="checkout-items">
-              @for (item of basket.items; track item.id) {
-                <li>
-                  <span
-                    >{{ item.productName }} <small>× {{ item.quantity }}</small></span
-                  >
-                  <strong>{{ item.finalTotalPrice | gelPrice }}</strong>
-                </li>
-              }
-            </ul>
-            <dl class="totals">
-              <div>
-                <dt>Subtotal</dt>
-                <dd>{{ basket.subtotal | gelPrice }}</dd>
-              </div>
-              <div>
-                <dt>Discount</dt>
-                <dd>{{ basket.discountAmount | gelPrice }}</dd>
-              </div>
-              <div>
-                <dt>Delivery</dt>
-                <dd>{{ 0 | gelPrice }}</dd>
-              </div>
-              <div>
-                <dt>Additional tax</dt>
-                <dd>{{ 0 | gelPrice }}</dd>
-              </div>
-              <div class="total">
-                <dt>Total</dt>
-                <dd>{{ basket.totalPrice | gelPrice }}</dd>
-              </div>
-            </dl>
-            <p class="muted">Delivery and additional tax are currently zero.</p>
-            @if (
-              failure && failure.error.status === 409 && !cart.busy() && confirmedCart() !== basket
-            ) {
-              <div class="review-total">
-                @if (failure.previousTotal !== basket.totalPrice) {
-                  <p>
-                    Previous total {{ failure.previousTotal | gelPrice }}. Review the new total
-                    before placing your order.
-                  </p>
-                } @else {
-                  <p>
-                    Review the refreshed cart and confirm the total before placing your order again.
-                  </p>
+          @if (!attempt()) {
+            <aside class="panel summary" aria-labelledby="checkout-summary">
+              <h2 id="checkout-summary">Order summary</h2>
+              @if (previewLoading()) {
+                <p role="status">Preparing your purchase preview…</p>
+              } @else if (previewError(); as error) {
+                <p role="alert">{{ error.message }}</p>
+                <button type="button" class="button button--secondary" (click)="refreshPreview()">Refresh preview</button>
+              } @else if (reviewed) {
+                @let purchase = reviewed.purchase;
+                <p class="muted">
+                  Ship to {{ purchase.shippingAddress.recipientName }}, {{ purchase.shippingAddress.addressLine }},
+                  {{ purchase.shippingAddress.city }}, {{ purchase.shippingAddress.postalCode }},
+                  {{ purchase.shippingAddress.country }} · {{ purchase.shippingAddress.phoneNumber }}
+                </p>
+                <ul class="checkout-items">
+                  @for (item of purchase.items; track item.productId) {
+                    <li>
+                      <span>
+                        {{ item.productName }} <small>× {{ item.quantity }} · {{ item.finalUnitPrice | gelPrice }} each</small>
+                        @if (item.discountName) {
+                          <small>{{ item.discountName }} · Originally {{ item.unitPrice | gelPrice }} each</small>
+                        }
+                      </span>
+                      <strong>{{ item.finalTotalPrice | gelPrice }}</strong>
+                    </li>
+                  }
+                </ul>
+                <dl class="totals">
+                  <div><dt>Subtotal</dt><dd>{{ purchase.subtotal | gelPrice }}</dd></div>
+                  <div><dt>Discount</dt><dd>{{ purchase.discountAmount | gelPrice }}</dd></div>
+                  <div><dt>Delivery</dt><dd>{{ purchase.shippingCost | gelPrice }}</dd></div>
+                  <div><dt>Additional tax</dt><dd>{{ purchase.taxAmount | gelPrice }}</dd></div>
+                  <div class="total"><dt>Total</dt><dd>{{ purchase.totalAmount | gelPrice }}</dd></div>
+                </dl>
+                @if (needsReview() && !canPlace()) {
+                  <div class="review-total">
+                    <p>Review the updated details before placing your order.</p>
+                    <button class="button button--secondary" type="button" (click)="confirmReview(reviewed)">
+                      Confirm purchase details
+                    </button>
+                  </div>
                 }
-                <button
-                  class="button button--secondary"
-                  type="button"
-                  (click)="confirmedCart.set(basket)"
-                >
-                  Confirm total {{ basket.totalPrice | gelPrice }}
+                <button type="button" class="button place-order" [disabled]="!canPlace()" (click)="placeOrder(reviewed)">
+                  <svg lucideLockKeyhole aria-hidden="true"></svg> Place order
                 </button>
-              </div>
-            }
-            <button
-              type="button"
-              class="button place-order"
-              [disabled]="!canPlace()"
-              (click)="placeOrder(basket)"
-            >
-              <svg lucideLockKeyhole aria-hidden="true"></svg>
-              {{ placing() ? 'Placing order…' : 'Place order' }}
-            </button>
-            @if (placing()) {
-              <p class="muted" role="status">Placing your order. Please wait on this page.</p>
-            }
-          </aside>
+              } @else {
+                <p class="muted">Select a shipping address to see the purchase preview.</p>
+              }
+            </aside>
+          }
         </div>
       }
     }

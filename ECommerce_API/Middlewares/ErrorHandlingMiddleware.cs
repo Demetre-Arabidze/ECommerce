@@ -45,11 +45,18 @@ namespace ECommerce_API.Middlewares
 
             if (statusCode == HttpStatusCode.InternalServerError)
             {
-                _logger.LogError(
-                    exception,
-                    "An unexpected error occurred while processing {Method} {Path}",
-                    context.Request.Method,
-                    context.Request.Path);
+                if (HttpMethods.IsPost(context.Request.Method) && context.Request.Path.StartsWithSegments("/api/orders"))
+                {
+                    _logger.LogError("Checkout request failed ({ExceptionType}).", exception.GetType().Name);
+                }
+                else
+                {
+                    _logger.LogError(
+                        exception,
+                        "An unexpected error occurred while processing {Method} {Path}",
+                        context.Request.Method,
+                        context.Request.Path);
+                }
             }
             else
             {
@@ -64,16 +71,19 @@ namespace ECommerce_API.Middlewares
             context.Response.ContentType = "application/json";
             context.Response.StatusCode = (int)statusCode;
 
-            var response = new CommonResponseDto
-            {
-                Success = false,
-                Message = statusCode == HttpStatusCode.InternalServerError
-                    ? "An unexpected error occurred."
-                    : exception.Message
-            };
+            CommonResponseDto response = exception is CheckoutConflictException checkout
+                ? new CheckoutError { Code = checkout.Code }
+                : new CommonResponseDto();
+            response.Message = statusCode == HttpStatusCode.InternalServerError
+                ? "An unexpected error occurred."
+                : exception.Message;
 
-            await context.Response.WriteAsync(
-                JsonSerializer.Serialize(response));
+            await context.Response.WriteAsync(JsonSerializer.Serialize(response, response.GetType()));
+        }
+
+        private sealed class CheckoutError : CommonResponseDto
+        {
+            public required string Code { get; init; }
         }
     }
 }

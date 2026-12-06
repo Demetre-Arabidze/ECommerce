@@ -38,10 +38,6 @@ export class SecurityPage {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly maskVersion = signal(0);
   protected readonly saving = linkedSignal({ source: this.auth.user, computation: () => false });
-  protected readonly message = linkedSignal<ReturnType<typeof this.auth.user>, string | null>({
-    source: this.auth.user,
-    computation: () => null,
-  });
   protected readonly error = linkedSignal<ReturnType<typeof this.auth.user>, ApiError | null>({
     source: this.auth.user,
     computation: () => null,
@@ -62,10 +58,7 @@ export class SecurityPage {
       this.clearPasswords();
     });
     this.destroyRef.onDestroy(() => this.form.reset(undefined, { emitEvent: false }));
-    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
-      this.error.set(null);
-      this.message.set(null);
-    });
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.error.set(null));
   }
 
   protected currentError(): string | undefined {
@@ -106,7 +99,6 @@ export class SecurityPage {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     this.error.set(null);
-    this.message.set(null);
     this.saving.set(true);
     const { currentPassword, password, confirmPassword } = this.form.getRawValue();
     this.auth
@@ -123,11 +115,6 @@ export class SecurityPage {
         }),
       )
       .subscribe({
-        next: ({ message }) => {
-          if (this.auth.activeSession()?.user !== owner) return;
-          this.clearPasswords();
-          this.message.set(message);
-        },
         error: (error: unknown) => {
           if (this.auth.activeSession()?.user === owner) this.error.set(normalizeHttpError(error));
         },
