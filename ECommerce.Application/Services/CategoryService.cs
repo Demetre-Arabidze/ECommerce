@@ -58,18 +58,6 @@ namespace ECommerce.Application.Services
                     "Category name cannot be empty.");
             }
 
-            if (request.ParentId.HasValue)
-            {
-                var parentExists = await _categoryRepository
-                    .ExistsAsync(request.ParentId.Value);
-
-                if (!parentExists)
-                {
-                    throw new NotFoundException(
-                        "Parent category not found.");
-                }
-            }
-
             var category = new Category
             {
                 Name = request.Name.Trim(),
@@ -78,8 +66,12 @@ namespace ECommerce.Application.Services
                 ParentId = request.ParentId
             };
 
-            await _categoryRepository.AddAsync(category);
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.ExecuteCategoryMutationAsync(async () =>
+            {
+                await ValidateParentAsync(null, request.ParentId);
+                await _categoryRepository.AddAsync(category);
+                await _unitOfWork.SaveChangesAsync();
+            });
 
             return _mapper.Map<CategoryDto>(category);
         }
@@ -89,67 +81,59 @@ namespace ECommerce.Application.Services
             int id,
             UpdateCategoryDto request)
         {
-            var category = await _categoryRepository.GetByIdAsync(id);
+            Category category = null!;
 
-            if (category == null)
+            await _unitOfWork.ExecuteCategoryMutationAsync(async () =>
             {
-                throw new NotFoundException("Category not found.");
-            }
+                category = await _categoryRepository.GetByIdAsync(id)
+                    ?? throw new NotFoundException("Category not found.");
 
-            if (string.IsNullOrWhiteSpace(request.Name))
-            {
-                throw new BadRequestException(
-                    "Category name cannot be empty.");
-            }
+                if (string.IsNullOrWhiteSpace(request.Name))
+                {
+                    throw new BadRequestException(
+                        "Category name cannot be empty.");
+                }
 
-            if (request.ParentId.HasValue)
-            {
-                await ValidateParentAsync(id, request.ParentId.Value);
-            }
+                await ValidateParentAsync(id, request.ParentId);
+                category.Name = request.Name.Trim();
+                category.Description = request.Description?.Trim();
+                category.ImageUrl = request.ImageUrl;
+                category.ParentId = request.ParentId;
 
-            category.Name = request.Name.Trim();
-            category.Description = request.Description?.Trim();
-            category.ImageUrl = request.ImageUrl;
-            category.ParentId = request.ParentId;
-
-            _categoryRepository.Update(category);
-
-            await _unitOfWork.SaveChangesAsync();
+                _categoryRepository.Update(category);
+                await _unitOfWork.SaveChangesAsync();
+            });
 
             return _mapper.Map<CategoryDto>(category);
         }
 
         // DELETE
-        public async Task DeleteAsync(int id)
-        {
-            var category = await _categoryRepository.GetByIdAsync(id);
-
-            if (category == null)
+        public Task DeleteAsync(int id) =>
+            _unitOfWork.ExecuteCategoryMutationAsync(async () =>
             {
-                throw new NotFoundException("Category not found.");
-            }
+                var category = await _categoryRepository.GetByIdAsync(id)
+                    ?? throw new NotFoundException("Category not found.");
 
-            if (await _categoryRepository.HasSubcategoriesAsync(id))
-            {
-                throw new ConflictException(
-                    "Cannot delete a category that has subcategories.");
-            }
+                if (await _categoryRepository.HasSubcategoriesAsync(id))
+                {
+                    throw new ConflictException(
+                        "Cannot delete a category that has subcategories.");
+                }
 
-            if (await _categoryRepository.HasProductsAsync(id))
-            {
-                throw new ConflictException(
-                    "Cannot delete a category that contains products.");
-            }
+                if (await _categoryRepository.HasProductsAsync(id))
+                {
+                    throw new ConflictException(
+                        "Cannot delete a category that contains products.");
+                }
 
-            _categoryRepository.Delete(category);
-
-            await _unitOfWork.SaveChangesAsync();
-        }
+                _categoryRepository.Delete(category);
+                await _unitOfWork.SaveChangesAsync();
+            });
 
         // VALIDATE CATEGORY HIERARCHY
         private async Task ValidateParentAsync(
-            int categoryId,
-            int parentId)
+            int? categoryId,
+            int? parentId)
         {
             var visitedIds = new HashSet<int>();
             int? currentId = parentId;
@@ -158,10 +142,16 @@ namespace ECommerce.Application.Services
             {
                 var id = currentId.Value;
 
-                if (id == categoryId || !visitedIds.Add(id))
+                if (id == categoryId)
                 {
-                    throw new BadRequestException(
+                    throw new ConflictException(
                         "Circular category relationships are not allowed.");
+                }
+
+                if (!visitedIds.Add(id))
+                {
+                    throw new ConflictException(
+                        "The selected parent is already part of a circular category hierarchy.");
                 }
 
                 var exists = await _categoryRepository.ExistsAsync(id);

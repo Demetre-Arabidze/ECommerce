@@ -17,5 +17,7 @@
         Task ExecuteInventoryMutationAsync(Func<Task> operation);
 
         Task ExecuteAddressMutationAsync(int userId, Func<Task> operation);
+
+        Task ExecuteCategoryMutationAsync(Func<Task> operation);
     }
 }

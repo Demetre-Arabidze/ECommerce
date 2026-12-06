@@ -15,7 +15,11 @@ public sealed class CategoryServiceTests
     private readonly IUnitOfWork _work = Substitute.For<IUnitOfWork>();
     private readonly CategoryService _service;
 
-    public CategoryServiceTests() => _service = new(_categories, _work, CommerceFixtures.CreateMapper());
+    public CategoryServiceTests()
+    {
+        _work.ExecuteCategoryMutationAsync(Arg.Any<Func<Task>>()).Returns(call => call.Arg<Func<Task>>()());
+        _service = new(_categories, _work, CommerceFixtures.CreateMapper());
+    }
 
     [Theory]
     [InlineData(false)]
@@ -146,7 +150,7 @@ public sealed class CategoryServiceTests
         Ancestor(4, parentOfFour);
         Ancestor(5, parentOfFive);
 
-        await Assert.ThrowsAsync<BadRequestException>(() =>
+        await Assert.ThrowsAsync<ConflictException>(() =>
             _service.UpdateAsync(Id, new UpdateCategoryDto { Name = "Changed", ParentId = proposed }));
 
         Assert.Equal(("Original", (int?)3), (entity.Name, entity.ParentId));

@@ -72,6 +72,9 @@ namespace ECommerce.Infrastructure.Repositories
         public Task ExecuteAddressMutationAsync(int userId, Func<Task> operation) =>
             ExecuteContentionAwareAsync("Address update", operation, IsolationLevel.ReadCommitted, $"NexoraAddresses:{userId}");
 
+        public Task ExecuteCategoryMutationAsync(Func<Task> operation) =>
+            ExecuteContentionAwareAsync("Category hierarchy update", operation, IsolationLevel.Serializable, "NexoraCategoryHierarchy");
+
         private async Task ExecuteContentionAwareAsync(
             string operationName, Func<Task> operation, IsolationLevel isolationLevel, string? resource = null)
         {
