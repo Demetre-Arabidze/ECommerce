@@ -356,6 +356,31 @@ describe('Customer checkout and orders', () => {
     expect(shell.textContent).toContain('0103');
   });
 
+  it('refreshes saved addresses after a conflict without replaying the edit', async () => {
+    const harness = await checkout(cartResponse(), [defaultAddress]);
+    const shell = harness.routeNativeElement!;
+    findButton(shell, 'Edit address').click();
+    harness.detectChanges();
+    setAddressField(shell, 'postalCode', '0103');
+    findButton(shell, 'Save address').click();
+    const update = http.expectOne({ method: 'PUT', url: addressesUrl + '/3' });
+    update.flush(
+      { Message: 'Address update is busy. Refresh and try again.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle(harness);
+    expect(shell.querySelector<HTMLFieldSetElement>('app-address-form fieldset')?.disabled).toBe(true);
+    http
+      .expectOne({ method: 'GET', url: addressesUrl })
+      .flush([{ ...defaultAddress, postalCode: '0104' }]);
+    await settle(harness);
+    expect(shell.textContent).toContain('0104');
+    expect(shell.textContent).toContain('Address update is busy.');
+    expect(shell.querySelector<HTMLInputElement>('#shipping-postalCode')?.value).toBe('0103');
+    expect(findButton(shell, 'Save address').matches(':disabled')).toBe(false);
+    http.expectNone({ method: 'PUT', url: addressesUrl + '/3' });
+  });
+
   it('matches the address read, set-default and delete contracts', async () => {
     const harness = await checkout();
     const service = TestBed.inject(AddressesApi);

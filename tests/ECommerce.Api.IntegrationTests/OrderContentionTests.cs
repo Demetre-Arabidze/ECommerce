@@ -58,25 +58,44 @@ public sealed class OrderContentionTests(ApiFixture fixture)
         outcome.ExpectOneAccepted(HttpStatusCode.Created, HttpStatusCode.Conflict);
     }
 
-    [Fact(Explicit = true)]
-    public async Task Cor03_OverlappingStockOutDeductsOnceAndRejectsTheOtherAsConflict()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cor03_OverlappingStockOutDeductsOnceAndRejectsTheOtherAsConflict(bool competeWithAdjustment)
     {
         using var left = await fixture.SignInAsync("StoreManager");
         using var right = await fixture.SignInAsync("Admin");
         var product = await left.StockedProductAsync("Final inventory unit", stock: 1);
         var path = $"/api/inventory/{product.Id}/stock-out";
         var request = new StockChangeDto { Quantity = 1, Reason = "Synthetic stock-out" };
+        var adjustment = new StockAdjustmentDto { NewStock = 0, Reason = "Synthetic stock adjustment" };
+
+        static async Task<HttpResponseMessage> VerifyConflictAsync(Task<HttpResponseMessage> send)
+        {
+            var response = await send;
+            if (response.StatusCode == HttpStatusCode.Conflict)
+                await response.ExpectErrorAsync(HttpStatusCode.Conflict,
+                    "Inventory update was rolled back due to contention. Refresh and try again.");
+            return response;
+        }
 
         var outcome = await fixture.AtStockWriteAsync(
-            ct => left.PostAsJsonAsync(path, request, ct),
-            ct => right.PostAsJsonAsync(path, request, ct));
+            ct => VerifyConflictAsync(left.PostAsJsonAsync(path, request, ct)),
+            ct => VerifyConflictAsync(competeWithAdjustment
+                ? right.PutAsJsonAsync($"/api/inventory/{product.Id}/adjust", adjustment, ct)
+                : right.PostAsJsonAsync(path, request, ct)));
 
+        var winningType = competeWithAdjustment && outcome.Second == HttpStatusCode.OK
+            ? StockMovementType.Adjustment
+            : StockMovementType.StockOut;
         await using var db = fixture.OpenVerificationContext();
-        await VerifyDeductionAsync(db, product.Id, StockMovementType.StockOut, TestContext.Current.CancellationToken);
+        await VerifyDeductionAsync(db, product.Id, winningType, TestContext.Current.CancellationToken);
+        Assert.Equal(2, await db.StockMovements.CountAsync(row => row.ProductId == product.Id,
+            TestContext.Current.CancellationToken));
         outcome.ExpectOneAccepted(HttpStatusCode.OK, HttpStatusCode.Conflict);
     }
 
-    [Fact(Explicit = true)]
+    [Fact]
     public async Task Cor03_OwnerAndStaffCancelTheSameOrderWithOneRestoration()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -91,7 +110,7 @@ public sealed class OrderContentionTests(ApiFixture fixture)
         var ownPath = $"/api/orders/my/{order.Id}/cancel";
         var staffPath = $"/api/orders/{order.Id}/cancel";
 
-        var outcome = await fixture.AtStockWriteAsync(
+        var outcome = await fixture.AtShoppingLockAsync(
             token => customer.PutAsync(ownPath, null, token),
             token => staff.PutAsync(staffPath, null, token));
 
@@ -120,6 +139,62 @@ public sealed class OrderContentionTests(ApiFixture fixture)
         Assert.Equal((2, 6, 8), (restore.QuantityChange, restore.PreviousStock, restore.NewStock));
         Assert.False(await db.CartItems.AnyAsync(row => row.CartId == cart.Id, ct));
         outcome.ExpectOneAccepted(HttpStatusCode.OK, HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task StaffCancellationAndShipmentCommitOnlyOneTransition()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var manager = await fixture.SignInAsync("StoreManager");
+        using var admin = await fixture.SignInAsync("Admin");
+        var person = await fixture.RegisterCustomerAsync();
+        using var customer = person.OpenClient();
+        var product = await manager.StockedProductAsync("Cancellation versus shipment");
+        var address = await customer.CreateAddressAsync();
+        var cart = await customer.AddCartItemAsync(product.Id, quantity: 2);
+        var order = await customer.PostAsync<OrderDto>("/api/orders",
+            await customer.PrepareOrderAsync(address.Id, cart.TotalPrice), HttpStatusCode.Created);
+        var statusPath = $"/api/orders/{order.Id}/status";
+        foreach (var status in new[] { OrderStatus.Confirmed, OrderStatus.Processing })
+        {
+            using var advance = await manager.PutAsJsonAsync(statusPath, new UpdateOrderStatusDto { Status = status }, ct);
+            Assert.Equal(HttpStatusCode.OK, advance.StatusCode);
+        }
+
+        var outcome = await fixture.AtShoppingLockAsync(async token =>
+        {
+            var response = await manager.PutAsync($"/api/orders/{order.Id}/cancel", null, token);
+            if (response.StatusCode == HttpStatusCode.Conflict)
+                await response.ExpectErrorAsync(HttpStatusCode.Conflict, "An order with status 'Shipped' cannot be cancelled.");
+            return response;
+        }, async token =>
+        {
+            var response = await admin.PutAsJsonAsync(statusPath, new UpdateOrderStatusDto { Status = OrderStatus.Shipped }, token);
+            if (response.StatusCode == HttpStatusCode.Conflict)
+                await response.ExpectErrorAsync(HttpStatusCode.Conflict, "Cannot change order status from Cancelled to Shipped.");
+            return response;
+        });
+
+        outcome.ExpectOneAccepted(HttpStatusCode.OK, HttpStatusCode.Conflict);
+        var cancelled = outcome.First == HttpStatusCode.OK;
+        await using var db = fixture.OpenVerificationContext();
+        var saved = await db.Orders.AsNoTracking().SingleAsync(row => row.Id == order.Id, ct);
+        Assert.Equal(cancelled ? OrderStatus.Cancelled : OrderStatus.Shipped, saved.Status);
+        Assert.Equal(order.PaymentStatus, saved.PaymentStatus);
+        Assert.Equal(cancelled ? 8 : 6, await db.Products.Where(row => row.Id == product.Id).Select(row => row.Stock).SingleAsync(ct));
+        var movements = await db.StockMovements.AsNoTracking().Where(row => row.ProductId == product.Id).ToListAsync(ct);
+        Assert.Equal(cancelled ? 3 : 2, movements.Count);
+        var deduction = Assert.Single(movements, row => row.Type == StockMovementType.OrderPlaced);
+        Assert.Equal((-2, 8, 6), (deduction.QuantityChange, deduction.PreviousStock, deduction.NewStock));
+        if (cancelled)
+        {
+            var restoration = Assert.Single(movements, row => row.Type == StockMovementType.OrderCancelled);
+            Assert.Equal((2, 6, 8), (restoration.QuantityChange, restoration.PreviousStock, restoration.NewStock));
+        }
+        else
+        {
+            Assert.DoesNotContain(movements, row => row.Type == StockMovementType.OrderCancelled);
+        }
     }
 
     private static async Task VerifyDeductionAsync(ECommerce.Infrastructure.Data.ApplicationDbContext db, int productId,

@@ -109,7 +109,14 @@ export class ShippingAddresses {
           afterNextRender(() => this.focusSelection(), { injector: this.injector });
         },
         error: (error: unknown) => {
-          if (this.resource.scope() === scope) this.error.set(normalizeHttpError(error));
+          if (this.resource.scope() !== scope) return;
+          const failure = normalizeHttpError(error);
+          if (failure.status === 409) {
+            this.resource.refresh();
+            this.editor.set(editor);
+            this.saving.set(false);
+          }
+          this.error.set(failure);
         },
       });
   }

@@ -56,7 +56,7 @@ namespace ECommerce.Application.Services
                 CreatedAt = DateTime.UtcNow
             };
 
-            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            await _unitOfWork.ExecuteAddressMutationAsync(userId, async () =>
             {
                 var addresses = await _addressRepository
                     .GetByUserIdAsync(userId);
@@ -89,37 +89,29 @@ namespace ECommerce.Application.Services
         public async Task<AddressDto> UpdateAsync(int userId,int addressId,UpdateAddressDto request)
         {
             ValidateAddress(request);
+            AddressDto? updated = null;
 
-            var address = await GetExistingAddressAsync(
-                userId, addressId);
+            await _unitOfWork.ExecuteAddressMutationAsync(userId, async () =>
+            {
+                var address = await GetExistingAddressAsync(userId, addressId);
+                address.RecipientName = request.RecipientName.Trim();
+                address.PhoneNumber = request.PhoneNumber.Trim();
+                address.AddressLine = request.AddressLine.Trim();
+                address.City = request.City.Trim();
+                address.PostalCode = request.PostalCode.Trim();
+                address.Country = request.Country.Trim();
 
-            address.RecipientName =
-                request.RecipientName.Trim();
+                await _unitOfWork.SaveChangesAsync();
+                updated = _mapper.Map<AddressDto>(address);
+            });
 
-            address.PhoneNumber =
-                request.PhoneNumber.Trim();
-
-            address.AddressLine =
-                request.AddressLine.Trim();
-
-            address.City =
-                request.City.Trim();
-
-            address.PostalCode =
-                request.PostalCode.Trim();
-
-            address.Country =
-                request.Country.Trim();
-
-            await _unitOfWork.SaveChangesAsync();
-
-            return _mapper.Map<AddressDto>(address);
+            return updated!;
         }
 
 
         public async Task SetDefaultAsync(int userId,int addressId)
         {
-            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            await _unitOfWork.ExecuteAddressMutationAsync(userId, async () =>
             {
                 var addresses = await _addressRepository
                     .GetByUserIdAsync(userId);
@@ -157,7 +149,7 @@ namespace ECommerce.Application.Services
 
         public async Task DeleteAsync(int userId,int addressId)
         {
-            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            await _unitOfWork.ExecuteAddressMutationAsync(userId, async () =>
             {
                 var addresses = await _addressRepository
                     .GetByUserIdAsync(userId);

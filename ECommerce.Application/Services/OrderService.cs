@@ -354,7 +354,7 @@ namespace ECommerce.Application.Services
 
             Order order = null!;
 
-            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            await _unitOfWork.ExecuteOrderMutationAsync(orderId, async () =>
             {
                 var existingOrder = await _orderRepository
                     .GetForUpdateAsync(orderId);
@@ -454,7 +454,7 @@ namespace ECommerce.Application.Services
         {
             Order order = null!;
 
-            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            await _unitOfWork.ExecuteOrderMutationAsync(orderId, async () =>
             {
                 // 1. RETRIEVE ORDER
                 var existingOrder = await _orderRepository

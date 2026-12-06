@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using ECommerce.Api.IntegrationTests.Infrastructure;
 using ECommerce.Application.DTOs.Adresses;
-using ECommerce.Domain.Entities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -50,25 +49,25 @@ public sealed class AddressIntegrityTests(ApiFixture fixture)
         await AssertOnlyDefaultAsync(session.Id, first.Id, count: 3, ct);
     }
 
-    [Fact(Explicit = true)]
+    [Fact]
     public async Task Cor03_OverlappingFirstAddressCreationCommitsOneDefaultWithoutServerErrors()
     {
         var ct = TestContext.Current.CancellationToken;
         var session = await fixture.RegisterCustomerAsync();
         using var first = session.OpenClient();
         using var second = session.OpenClient();
-        var outcome = await fixture.AtSaveAsync<Address>(
+        var outcome = await fixture.AtShoppingLockAsync(
             token => first.PostAsJsonAsync("/api/addresses", TestData.AddressRequest(line: "Concurrent first A"), token),
             token => second.PostAsJsonAsync("/api/addresses", TestData.AddressRequest(line: "Concurrent first B"), token));
 
         await using var db = fixture.OpenVerificationContext();
         var addresses = await db.Addresses.AsNoTracking().Where(row => row.UserId == session.Id).ToListAsync(ct);
         Assert.Single(addresses, row => row.IsDefault);
-        Assert.Equal(outcome.Codes.Count(status => status == HttpStatusCode.Created), addresses.Count);
-        Assert.All(outcome.Codes, status => Assert.Contains(status, new[] { HttpStatusCode.Created, HttpStatusCode.Conflict }));
+        Assert.Equal(2, addresses.Count);
+        Assert.All(outcome.Codes, status => Assert.Equal(HttpStatusCode.Created, status));
     }
 
-    [Fact(Explicit = true)]
+    [Fact]
     public async Task Cor03_OverlappingDefaultSelectionKeepsOneDefaultWithoutServerErrors()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -79,7 +78,7 @@ public sealed class AddressIntegrityTests(ApiFixture fixture)
         var left = await AddAddressAsync(first, "Left target");
         var right = await AddAddressAsync(first, "Right target");
 
-        var outcome = await fixture.AtSaveAsync<Address>(
+        var outcome = await fixture.AtShoppingLockAsync(
             token => first.PutAsync($"/api/addresses/{left.Id}/default", null, token),
             token => second.PutAsync($"/api/addresses/{right.Id}/default", null, token));
 
@@ -89,7 +88,32 @@ public sealed class AddressIntegrityTests(ApiFixture fixture)
         var selected = Assert.Single(addresses, row => row.IsDefault);
         Assert.Contains(selected.Id, new[] { left.Id, right.Id });
         Assert.Equal(HttpStatusCode.NoContent, selected.Id == left.Id ? outcome.First : outcome.Second);
-        Assert.All(outcome.Codes, status => Assert.Contains(status, new[] { HttpStatusCode.NoContent, HttpStatusCode.Conflict }));
+        Assert.All(outcome.Codes, status => Assert.Equal(HttpStatusCode.NoContent, status));
+    }
+
+    [Fact]
+    public async Task DeletingDefaultWhileCreatingAnotherDefaultPreservesBothChanges()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var session = await fixture.RegisterCustomerAsync();
+        using var first = session.OpenClient();
+        using var second = session.OpenClient();
+        var original = await AddAddressAsync(first, "Original default");
+        var retained = await AddAddressAsync(first, "Retained address");
+        const string replacement = "New default";
+
+        var outcome = await fixture.AtShoppingLockAsync(
+            token => first.DeleteAsync($"/api/addresses/{original.Id}", token),
+            token => second.PostAsJsonAsync("/api/addresses", TestData.AddressRequest(isDefault: true, line: replacement), token));
+
+        Assert.Equal(HttpStatusCode.NoContent, outcome.First);
+        Assert.Equal(HttpStatusCode.Created, outcome.Second);
+        await using var db = fixture.OpenVerificationContext();
+        var addresses = await db.Addresses.AsNoTracking().Where(row => row.UserId == session.Id).ToListAsync(ct);
+        Assert.Equal(2, addresses.Count);
+        Assert.Contains(addresses, row => row.Id == retained.Id);
+        Assert.DoesNotContain(addresses, row => row.Id == original.Id);
+        Assert.Equal(replacement, Assert.Single(addresses, row => row.IsDefault).AddressLine);
     }
 
     private static Task<AddressDto> AddAddressAsync(HttpClient client, string line) =>

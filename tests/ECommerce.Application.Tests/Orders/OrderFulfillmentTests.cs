@@ -25,7 +25,7 @@ public sealed class OrderFulfillmentTests
         Assert.Equal(next, result.Status);
         Assert.Equal(PaymentStatus.Pending, result.PaymentStatus);
         Assert.NotNull(order.UpdatedAt);
-        await _fixture.UnitOfWork.Received(1).ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _fixture.UnitOfWork.Received(1).ExecuteOrderMutationAsync(OrderId, Arg.Any<Func<Task>>());
         await _fixture.UnitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
@@ -71,7 +71,7 @@ public sealed class OrderFulfillmentTests
         await Assert.ThrowsAsync<BadRequestException>(() => _fixture.Service.UpdateStatusAsync(OrderId,
             new UpdateOrderStatusDto { Status = status, PaymentReceived = paymentReceived }));
 
-        await _fixture.UnitOfWork.DidNotReceive().ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _fixture.UnitOfWork.DidNotReceive().ExecuteOrderMutationAsync(OrderId, Arg.Any<Func<Task>>());
         await _fixture.AssertNoWritesAsync();
     }
 

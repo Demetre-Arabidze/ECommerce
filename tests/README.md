@@ -94,14 +94,14 @@ For startup failures, first verify `sqllocaldb versions`, `NEXORA_TEST_SQL` in t
 | Catalog and numeric boundaries | `CatalogIntegrityTests` checks discount references, category hierarchy and primary images. `CatalogValidationTests` verifies HTTP and SQL behavior at the name, image URL, and product price limits. `NumericBoundaryTests` verifies rejection before exceeding inventory and order-money limits and checks aggregate cart overflow with two rows. |
 | Account and ownership | `RegistrationIntegrityTests` checks both Identity failure paths and probes login with six sequential and four concurrent requests per full run. `MutationOwnershipTests` verifies that another customer's order, address, cart line, and review remain unchanged after attempted mutations. |
 
-The collection runs test cases serially. Each race uses two independent HTTP requests and waits for two distinct request DbContexts at EF's save boundary or the inventory repository's stock-update boundary. The inventory decorator forwards to the real repository. All waits are bounded, and the tests inspect the committed rows with a fresh context. The category and image cases let both requests finish their pre-write checks, then let one request commit before releasing the second stale write. This isolates the stale validation from SQL deadlock victim selection. The registration probe targets only the synthetic email. It verifies the persisted Identity row before replacing the role result or throwing an exception. When registration has no active transaction, it also checks whether the row is already visible on an independent connection. Diagnostics retain exception types and SQL error numbers only.
+The collection runs test cases serially. Each race uses independent HTTP requests and waits for two distinct request DbContexts at a test probe before a transaction lock, at EF's save boundary, or at the inventory repository's stock-update boundary. The inventory decorator forwards to the real repository. All waits are bounded, and the tests inspect the committed rows with a fresh context. The category and image cases let both requests finish their pre-write checks, then let one request commit before releasing the second stale write. This isolates the stale validation from SQL deadlock victim selection. The registration probe targets only the synthetic email. It verifies the persisted Identity row before replacing the role result or throwing an exception. When registration has no active transaction, it also checks whether the row is already visible on an independent connection. Diagnostics retain exception types and SQL error numbers only.
 
 ### Confirmed defects
 
 | Audit finding | Local observation |
 | --- | --- |
 | COR-02 | Before Phase 9.7.7A, concurrent creation and same-product inserts could return HTTP 500 with SQL error 2601, and two successful cart increments could leave only one increment persisted. The five affected cases now pass in the standard suite. Concurrent duplicate wishlist additions return one success and one HTTP 409. |
-| COR-03 | Before Phase 9.7.6 the competing checkout returned 201/500. The final-unit checkout case now expects 201/409 and runs in the standard suite. Stock-out, cancellation, first-address creation and switching the default still have explicit regressions for SQL deadlocks. |
+| COR-03 | Phase 9.7.6 promoted the final-unit checkout regression with HTTP 201/409. Phase 9.7.7B promoted the remaining regressions for stock-out, cancellation, first-address creation, and switching the default. |
 | COR-04 | A 151-character product name and a 501-character image URL returned 500 with SQL truncation error 2628. A null description returned 500 with SQL error 515. None of those three requests persisted a row. A price of 19.995 returned 201 and was stored as 20.00. The 150-character name, 500-character URL, and maximum product DTO price of 999,999,999.99 were accepted and stored exactly. A price one cent higher returned 400. |
 | COR-05 | Deleting a category referenced only by a discount returned 500 with the application error envelope and SQL foreign-key error 547. The category and discount both remained. |
 | COR-06 | After both parent checks passed, the two reparent requests returned 200 and committed a two-node cycle. Two primary-image selections returned 204 and committed two primary images for one product. |
@@ -119,7 +119,7 @@ dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualif
 ### Remaining stabilization and later coverage
 
 - The bounded login probe did not reproduce the prior intermittent HTTP 500. Its original cause remains unconfirmed. The existing host applies all migrations and verifies the three Identity roles before issuing requests. The probe uses the initialized host, so it does not rule out startup-related or environment-specific failures.
-- Prioritize remaining expected SQL contention and catalog invariants next, followed by the validation, discount-reference, and cart numeric contracts. Define consistent quantity and money bounds at request, aggregate, and storage boundaries so a write cannot succeed and subsequently make its resource unreadable.
+- Prioritize catalog invariants, validation, discount references, and cart numeric contracts next. Define consistent quantity and money bounds at request, aggregate, and storage boundaries so a write cannot succeed and subsequently make its resource unreadable.
 - While the cart total count is an `int`, enforce the lower of the chosen business cap and `int.MaxValue` on the aggregate before a write. Use a wider intermediate when adding quantities. Keep line quantities within available stock. Enforce two fractional digits at API boundaries and align accepted prices and totals with the product DTO cap and the `decimal(18,2)` order columns.
 - The two-request races cover specific SQL interleavings. Mixed adjustment and checkout loads, wider contention, and concurrency on other SQL Server configurations remain unmeasured. Keep broader role matrices, scheduled discount edges, staff catalog query counts, delivered-order review eligibility, duplicate review races, moderation aggregate checks, and browser coverage for later work.
 
@@ -144,7 +144,7 @@ See the [authentication security guide](../docs/authentication-security.md) for 
 ## Phase 9.7.6 checkout reliability regressions
 
 - **COR-01.** The preview and placement suites check complete purchase confirmation, rejection of same-total mutations, customer-bound and expiring tokens, no preview writes, restored requests after an ambiguous response, and one purchase per customer/key across concurrent requests and host restarts.
-- **Checkout-specific COR-03.** `Cor03_FinalUnitCheckoutCommitsExactlyOneOrderAndRejectsTheOtherAsConflict` is an ordinary test. It verifies the coded SQL contention conflict, one deduction and one order, and the losing cart. The other contention regressions remain explicit.
+- **Checkout-specific COR-03.** `Cor03_FinalUnitCheckoutCommitsExactlyOneOrderAndRejectsTheOtherAsConflict` is an ordinary test. It verifies the coded SQL contention conflict, one deduction and one order, and the losing cart.
 - **COR-08.** The existing explicit cart overflow test now obtains a checkout preview directly after the cart API returns 500. It still verifies both committed cart rows and that the order can be placed. The Application regression remains explicit.
 - The Application suite covers deterministic snapshot encoding and replay with no writes. The Angular checkout spec checks preview replacement and cancellation, recovery with the original UUID and request, fresh confirmation, and account isolation. The console verifier uses its in-memory test confirmation implementation and the actual preview route.
 
@@ -164,6 +164,19 @@ All cart writes share checkout's customer-scoped transaction-owned SQL lock. Wis
 ```powershell
 $env:NEXORA_TEST_SQL = 'LocalDB'
 dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~ShoppingContentionTests|FullyQualifiedName~Checkout|FullyQualifiedName~OrderRollbackTests|FullyQualifiedName~AnotherCustomerCannotUpdateOrDeleteAnItemFromOwnersCart' -- xUnit.DiagnosticMessages=true
+```
+
+## Phase 9.7.7B order, inventory, and address contention
+
+Order cancellation and fulfillment acquire the same per-order SQL lock before loading the order. Address writes acquire a per-customer SQL lock before reading or changing addresses. These are exclusive, transaction-owned locks with a five-second acquisition timeout. Each path takes one application lock before touching its rows. Checkout and cart writes still share their existing customer lock. Manual inventory keeps its conditional stock update and records the movement in the same transaction.
+
+These mutation transactions translate a pre-commit SQL Server deadlock rollback (1205) into HTTP 409. The logs record the operation and SQL error number or lock result. Commit errors follow the existing error path. The API does not replay mutations, and checkout reloads the saved address list after an address conflict. [SQL Server error 1205](https://learn.microsoft.com/en-us/sql/relational-databases/errors-events/mssqlserver-1205-database-engine-error?view=sql-server-ver17) · [SQL Server application locks](https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-getapplock-transact-sql?view=sql-server-ver16)
+
+The four promoted COR-03 regressions run in the standard suite. The stock-out regression also covers stock-out competing with adjustment and checks the rollback message and committed ledger. The order and address races meet before taking their application lock and verify exactly one stock restoration, a consistent shipment or cancellation, and one default after concurrent creation, selection, and deletion.
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~OrderContentionTests|FullyQualifiedName~OrderRollbackTests|FullyQualifiedName~AddressIntegrityTests|FullyQualifiedName~Checkout|FullyQualifiedName~StockAboveInt32|FullyQualifiedName~MutationOwnershipTests' -- xUnit.DiagnosticMessages=true
 ```
 
 ## GitHub Actions CI

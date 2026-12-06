@@ -60,7 +60,7 @@ namespace ECommerce.Application.Services
 
             StockMovement movement = null!;
 
-            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            await _unitOfWork.ExecuteInventoryMutationAsync(async () =>
             {
                 var product = await GetProductAsync(productId);
 
@@ -90,7 +90,7 @@ namespace ECommerce.Application.Services
 
             StockMovement movement = null!;
 
-            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            await _unitOfWork.ExecuteInventoryMutationAsync(async () =>
             {
                 var product = await GetProductAsync(productId);
 
@@ -131,7 +131,7 @@ namespace ECommerce.Application.Services
 
             StockMovement movement = null!;
 
-            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            await _unitOfWork.ExecuteInventoryMutationAsync(async () =>
             {
                 var product = await GetProductAsync(productId);
 

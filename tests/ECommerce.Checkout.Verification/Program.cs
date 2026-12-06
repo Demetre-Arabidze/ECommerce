@@ -241,6 +241,9 @@ sealed class TransactionFixture : IUnitOfWork
     public Task ExecuteCheckoutAsync(int userId, Func<Task> operation) => ExecuteInTransactionAsync(operation);
     public Task ExecuteCartMutationAsync(int userId, Func<Task> operation) => ExecuteInTransactionAsync(operation);
     public Task ExecuteWishlistMutationAsync(int userId, Func<Task> operation) => ExecuteInTransactionAsync(operation);
+    public Task ExecuteOrderMutationAsync(int orderId, Func<Task> operation) => ExecuteInTransactionAsync(operation);
+    public Task ExecuteInventoryMutationAsync(Func<Task> operation) => ExecuteInTransactionAsync(operation);
+    public Task ExecuteAddressMutationAsync(int userId, Func<Task> operation) => ExecuteInTransactionAsync(operation);
     public async Task ExecuteInTransactionAsync(Func<Task> operation)
     {
         Started++;

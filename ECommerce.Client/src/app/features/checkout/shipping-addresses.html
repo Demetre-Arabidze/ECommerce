@@ -44,15 +44,7 @@
   } @else if (!editing) {
     <p role="status">Add a shipping address to continue.</p>
   }
-  @if (editing) {
-    <app-address-form
-      [initial]="editing === 'create' ? null : editing"
-      [busy]="saving()"
-      [error]="error()"
-      (saved)="save($event)"
-      (cancelled)="edit(null)"
-    />
-  } @else {
+  @if (!editing) {
     <button
       type="button"
       class="button button--secondary add-address"
@@ -62,4 +54,13 @@
       Add address
     </button>
   }
+}
+@if (editing) {
+  <app-address-form
+    [initial]="editing === 'create' ? null : editing"
+    [busy]="saving() || state.status !== 'loaded'"
+    [error]="error()"
+    (saved)="save($event)"
+    (cancelled)="edit(null)"
+  />
 }

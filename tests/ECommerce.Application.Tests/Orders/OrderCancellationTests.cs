@@ -31,7 +31,7 @@ public sealed class OrderCancellationTests
         Assert.Equal("Original address", result.ShippingAddress.AddressLine);
         Assert.Equal("Original promotion", Assert.Single(result.Items).DiscountName);
         Assert.NotNull(order.UpdatedAt);
-        await _fixture.UnitOfWork.Received(1).ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _fixture.UnitOfWork.Received(1).ExecuteOrderMutationAsync(OrderId, Arg.Any<Func<Task>>());
         await _fixture.UnitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
         await _fixture.Inventory.Received(1).ApplyStockChangeAsync(7, 5, 2, StockMovementType.OrderCancelled,
             $"Order #{OrderId} cancelled.", customer ? Customer : Staff);

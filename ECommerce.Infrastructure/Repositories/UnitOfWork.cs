@@ -63,6 +63,46 @@ namespace ECommerce.Infrastructure.Repositories
         public Task ExecuteWishlistMutationAsync(int userId, Func<Task> operation) =>
             ExecuteShoppingMutationAsync($"NexoraWishlist:{userId}", "The wishlist is busy. Try again shortly.", operation);
 
+        public Task ExecuteOrderMutationAsync(int orderId, Func<Task> operation) =>
+            ExecuteContentionAwareAsync("Order update", operation, IsolationLevel.Serializable, $"NexoraOrder:{orderId}");
+
+        public Task ExecuteInventoryMutationAsync(Func<Task> operation) =>
+            ExecuteContentionAwareAsync("Inventory update", operation, IsolationLevel.Serializable);
+
+        public Task ExecuteAddressMutationAsync(int userId, Func<Task> operation) =>
+            ExecuteContentionAwareAsync("Address update", operation, IsolationLevel.ReadCommitted, $"NexoraAddresses:{userId}");
+
+        private async Task ExecuteContentionAwareAsync(
+            string operationName, Func<Task> operation, IsolationLevel isolationLevel, string? resource = null)
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(isolationLevel);
+            try
+            {
+                if (resource is not null)
+                {
+                    var status = await AcquireCustomerLockAsync(resource);
+                    if (status is -1 or -3)
+                    {
+                        await transaction.RollbackAsync();
+                        _logger.LogWarning("{Operation} lock was unavailable (SQL lock result {Result}).", operationName, status);
+                        throw new ConflictException($"{operationName} is busy. Refresh and try again.");
+                    }
+                    if (status < 0)
+                        throw new InvalidOperationException("The mutation lock could not be acquired.");
+                }
+
+                await operation();
+            }
+            catch (Exception exception) when (IsDeadlockVictim(exception))
+            {
+                _logger.LogWarning("{Operation} was rolled back by SQL Server (1205).", operationName);
+                throw new ConflictException($"{operationName} was rolled back due to contention. Refresh and try again.");
+            }
+
+            // A commit failure may have an uncertain outcome, so leave it outside the conflict translation.
+            await transaction.CommitAsync();
+        }
+
         // Preserve the existing resource so checkout and cart writes serialize across API instances.
         private static string CartResource(int userId) => $"NexoraCheckout:{userId}";
 

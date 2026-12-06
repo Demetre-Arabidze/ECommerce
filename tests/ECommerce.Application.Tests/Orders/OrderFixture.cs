@@ -26,7 +26,7 @@ internal sealed class OrderFixture
 
     internal OrderFixture()
     {
-        UnitOfWork.RunTransactionCallbacks();
+        UnitOfWork.ExecuteOrderMutationAsync(Arg.Any<int>(), Arg.Any<Func<Task>>()).Returns(call => call.Arg<Func<Task>>()());
         UnitOfWork.ExecuteCheckoutAsync(Arg.Any<int>(), Arg.Any<Func<Task>>())
             .Returns(call => call.Arg<Func<Task>>()());
         var fingerprint = string.Empty;

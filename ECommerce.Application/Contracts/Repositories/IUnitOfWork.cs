@@ -11,5 +11,11 @@
         Task ExecuteCartMutationAsync(int userId, Func<Task> operation);
 
         Task ExecuteWishlistMutationAsync(int userId, Func<Task> operation);
+
+        Task ExecuteOrderMutationAsync(int orderId, Func<Task> operation);
+
+        Task ExecuteInventoryMutationAsync(Func<Task> operation);
+
+        Task ExecuteAddressMutationAsync(int userId, Func<Task> operation);
     }
 }

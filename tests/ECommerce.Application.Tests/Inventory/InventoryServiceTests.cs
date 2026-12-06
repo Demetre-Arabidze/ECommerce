@@ -20,7 +20,7 @@ public sealed class InventoryServiceTests
 
     public InventoryServiceTests()
     {
-        _unitOfWork.RunTransactionCallbacks();
+        _unitOfWork.ExecuteInventoryMutationAsync(Arg.Any<Func<Task>>()).Returns(call => call.Arg<Func<Task>>()());
         _service = new InventoryService(_inventory, _unitOfWork, CreateMapper());
     }
 
@@ -101,7 +101,7 @@ public sealed class InventoryServiceTests
 
         await Assert.ThrowsAsync<ConflictException>(() => _service.StockOutAsync(ProductId, Change(4), StaffId));
 
-        await _unitOfWork.Received(1).ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _unitOfWork.Received(1).ExecuteInventoryMutationAsync(Arg.Any<Func<Task>>());
         await AssertNoWritesAsync();
     }
 
@@ -118,7 +118,7 @@ public sealed class InventoryServiceTests
 
         await Assert.ThrowsAsync<BadRequestException>(change);
 
-        await _unitOfWork.DidNotReceive().ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _unitOfWork.DidNotReceive().ExecuteInventoryMutationAsync(Arg.Any<Func<Task>>());
         await AssertNoWritesAsync();
     }
 
@@ -147,7 +147,7 @@ public sealed class InventoryServiceTests
         await Assert.ThrowsAsync<BadRequestException>(() => _service.AdjustStockAsync(ProductId,
             new StockAdjustmentDto { NewStock = target, Reason = "Counted" }, StaffId));
 
-        await _unitOfWork.Received(entersTransaction ? 1 : 0).ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _unitOfWork.Received(entersTransaction ? 1 : 0).ExecuteInventoryMutationAsync(Arg.Any<Func<Task>>());
         await AssertNoWritesAsync();
     }
 
@@ -161,7 +161,7 @@ public sealed class InventoryServiceTests
 
         await Assert.ThrowsAsync<BadRequestException>(() => _service.StockInAsync(ProductId, request, StaffId));
 
-        await _unitOfWork.DidNotReceive().ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _unitOfWork.DidNotReceive().ExecuteInventoryMutationAsync(Arg.Any<Func<Task>>());
         await AssertNoWritesAsync();
     }
 
@@ -205,7 +205,7 @@ public sealed class InventoryServiceTests
 
     private async Task AssertDelegatedAsync(StockMovement movement)
     {
-        await _unitOfWork.Received(1).ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _unitOfWork.Received(1).ExecuteInventoryMutationAsync(Arg.Any<Func<Task>>());
         await _inventory.Received(1).ApplyStockChangeAsync(ProductId, movement.PreviousStock, movement.QuantityChange,
             movement.Type, "Counted", StaffId);
         await _unitOfWork.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());

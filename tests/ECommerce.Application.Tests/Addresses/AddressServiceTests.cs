@@ -19,7 +19,7 @@ public sealed class AddressServiceTests
 
     public AddressServiceTests()
     {
-        _work.RunTransactionCallbacks();
+        _work.ExecuteAddressMutationAsync(Arg.Any<int>(), Arg.Any<Func<Task>>()).Returns(call => call.Arg<Func<Task>>()());
         _service = new(_addresses, _work, CommerceFixtures.CreateMapper());
     }
 
@@ -112,7 +112,7 @@ public sealed class AddressServiceTests
         {
             Assert.Equal(!requested, previous.IsDefault);
         }
-        await _work.Received(1).ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _work.Received(1).ExecuteAddressMutationAsync(Owner, Arg.Any<Func<Task>>());
         await _work.Received(expected ? 2 : 1).SaveChangesAsync(Arg.Any<CancellationToken>());
         if (hasDefault && requested)
         {
@@ -177,7 +177,7 @@ public sealed class AddressServiceTests
         Assert.True(target.IsDefault);
         Assert.False(other.IsDefault);
         Assert.Equal(alreadyDefault ? [] : new[] { (false, false), (false, true) }, states);
-        await _work.Received(1).ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _work.Received(1).ExecuteAddressMutationAsync(Owner, Arg.Any<Func<Task>>());
     }
 
     [Theory]
@@ -242,7 +242,7 @@ public sealed class AddressServiceTests
         Assert.Equal(new[] { false, true }, replacementAtSave);
         Assert.False(olderHigherId.IsDefault);
         Assert.False(newestLowerId.IsDefault);
-        await _work.Received(1).ExecuteInTransactionAsync(Arg.Any<Func<Task>>());
+        await _work.Received(1).ExecuteAddressMutationAsync(Owner, Arg.Any<Func<Task>>());
     }
 
     private async Task AssertNoWritesAsync()
