@@ -104,6 +104,7 @@ builder.Services.AddOptions<EmailTemplateSettings>()
     .ValidateOnStart();
 builder.Services.AddSingleton<IEmailTemplateRenderer, NexoraEmailTemplateRenderer>();
 builder.Services.AddEmailOutbox();
+builder.Services.AddOrderEmailNotifications();
 
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 

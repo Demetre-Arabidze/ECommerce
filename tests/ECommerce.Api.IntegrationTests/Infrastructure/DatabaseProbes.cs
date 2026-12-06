@@ -15,6 +15,7 @@ namespace ECommerce.Api.IntegrationTests.Infrastructure;
 internal sealed class DatabaseProbes : SaveChangesInterceptor
 {
     internal Func<ApplicationDbContext, CancellationToken, Task>? BeforeSave { get; set; }
+    internal Func<ApplicationDbContext, CancellationToken, Task>? AfterSave { get; set; }
     internal Func<StockWrite, Task>? BeforeStock { get; set; }
     internal Func<ApplicationDbContext, int, Task>? BeforeCustomerRole { get; set; }
     internal Func<ApplicationDbContext, CancellationToken, Task>? BeforeRegistrationLock { get; set; }
@@ -28,6 +29,15 @@ internal sealed class DatabaseProbes : SaveChangesInterceptor
         {
             await beforeSave(db, cancellationToken);
         }
+
+        return result;
+    }
+
+    public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+        CancellationToken cancellationToken = default)
+    {
+        if (AfterSave is { } afterSave && eventData.Context is ApplicationDbContext db)
+            await afterSave(db, cancellationToken);
 
         return result;
     }

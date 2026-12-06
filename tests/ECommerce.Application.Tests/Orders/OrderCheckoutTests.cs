@@ -124,6 +124,7 @@ public sealed class OrderCheckoutTests
             _ = _fixture.Inventory.ApplyStockChangeAsync(9, 4, -1, StockMovementType.OrderPlaced, $"Order #{OrderId} placed.", Customer);
             _fixture.CartItems.Delete(first);
             _fixture.CartItems.Delete(second);
+            _ = _fixture.Notifications.StagePlacedAsync(order);
             _ = _fixture.UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>());
         });
     }

@@ -64,7 +64,7 @@ Only the explicit flag sends a message. The verifier always uses `127.0.0.1:1025
 
 ## Transactional email outbox
 
-`IEmailOutbox.Enqueue` stages an `EmailMessageDto` in the same scoped `ApplicationDbContext` used by `IUnitOfWork`. Call it inside the business operation, before `SaveChangesAsync`. The caller saves and commits the business writes and outbox row together. Rolling back discards both. Use an opaque, stable, case-sensitive event key of up to 256 characters, such as `demo-notification:1`, and exclude recipient addresses and other personal data. The unique SQL index enforces deduplication even after successful delivery. A duplicate staged key fails the caller's save, so a future business integration must handle duplicates at its transaction boundary.
+`IEmailOutbox.Enqueue` stages an `EmailMessageDto` in the same scoped `ApplicationDbContext` used by `IUnitOfWork`. Call it inside the business operation, before `SaveChangesAsync`. The caller saves and commits the business writes and outbox row together. Rolling back discards both. Use an opaque, stable, case-sensitive event key of up to 256 characters, such as `demo-notification:1`, and exclude recipient addresses and other personal data. The unique SQL index enforces deduplication even after successful delivery. A duplicate staged key fails the caller's save, so callers should guard retries at the business transaction boundary.
 
 Migration `20261206181420_AddEmailOutbox` adds an independent `OutboxMessages` table and two indexes. Review it before enabling the worker on an approved target. The API leaves database upgrades to the operator. [Database target and backup procedure](database-upgrade.md)
 
@@ -107,4 +107,61 @@ try {
 }
 ```
 
-Confirm that the fixture reports eleven applied migrations and successful cleanup. The tests check committed and rolled-back enqueueing, duplicate keys, delivery and payload clearing, retry and failure, simultaneous claims, lease recovery, and disabled processing. Use the separate Mailpit procedure above to inspect the SMTP message and template. No business operation currently creates outbox rows.
+Confirm that the fixture reports eleven applied migrations and successful cleanup. The tests check committed and rolled-back enqueueing, duplicate keys, delivery and payload clearing, retry and failure, simultaneous claims, lease recovery, and disabled processing. Use the separate Mailpit procedure above to inspect the SMTP message and template.
+
+## Customer order notifications
+
+Nexora queues placement, confirmation, shipment, delivery, and cancellation emails for the order owner. Checkout uses the purchase snapshots for product names, quantities, discounts, payment method, and totals in GEL. Each email links to the authenticated storefront route `/orders/{id}`. A successful cancellation uses the same notification for staff or customer actions. Processing, repeated status requests, and checkout replays create no additional email.
+
+`OrderNotifications__Enabled` defaults to `false`. New notifications are skipped unless this flag, `EmailOutbox__Enabled`, and `Email__Enabled` are all `true`. Enabling those flags requires the storefront base URL, valid SMTP settings, and the outbox encryption key. Events skipped while disabled are never backfilled. Turning off the order flag stops new enqueueing. Rows already queued can still deliver while the SMTP and outbox flags are enabled.
+
+Recipients must have an active account with a valid, confirmed email address. The account owner is determined by the saved order. Shipping contact fields and the staff account are excluded from recipient selection. Customer registration does not yet verify mailbox ownership, so ordinary newly registered accounts are ineligible. Keep real order delivery disabled until verification is available. The address is captured at enqueue time, and the worker sends to that captured address.
+
+The order and its email row share a transaction. If an enabled notification cannot be staged or persisted, the order mutation rolls back with it. The worker contacts SMTP only after commit. An unavailable relay delays delivery and does not undo the order.
+
+### Manual order email acceptance with Mailpit
+
+1. Start the loopback Mailpit container from the [Mailpit smoke test](#local-mailpit-smoke-test). Use the disposable LocalDB setup from the [stable MVP guide](stable-mvp.md#start-with-a-disposable-database), including its synthetic accounts, isolated content root, and staff role setup. Replace its migration and API launch commands with the following block in the same dedicated API terminal. These settings are for the disposable instance and local Mailpit only.
+
+   ```powershell
+   $env:OrderNotifications__Enabled = 'true'
+   $env:EmailOutbox__Enabled = 'true'
+   $env:EmailOutbox__PollIntervalSeconds = '1'
+   $env:EmailTemplates__ApplicationBaseUrl = 'http://localhost:4200/'
+   $env:Email__Enabled = 'true'
+   $env:Email__Host = '127.0.0.1'
+   $env:Email__Port = '1025'
+   $env:Email__TlsMode = 'None'
+   $env:Email__UseAuthentication = 'false'
+   $env:Email__SenderAddress = 'orders@example.test'
+   $outboxKey = New-Object byte[] 32
+   $outboxRng = [Security.Cryptography.RandomNumberGenerator]::Create()
+   try {
+       $outboxRng.GetBytes($outboxKey)
+       $env:EmailOutbox__EncryptionKey = [Convert]::ToBase64String($outboxKey)
+   } finally {
+       $outboxRng.Dispose()
+       [Array]::Clear($outboxKey, 0, $outboxKey.Length)
+   }
+
+   dotnet ef database update 20261206181420_AddEmailOutbox --project ECommerce.Infrastructure --startup-project ECommerce_API --context ApplicationDbContext -- --environment NexoraSmoke --contentRoot "$smokeRoot"
+   if ($LASTEXITCODE -ne 0) { throw 'Disposable migration failed.' }
+   Write-Output "Disposable instance and catalog: $smokeInstance"
+   dotnet run --project ECommerce_API --no-launch-profile -- --contentRoot "$smokeRoot" --urls https://localhost:7069
+   ```
+
+2. Start the storefront and register `nexora.customer@example.test` as described in the stable MVP guide. In SSMS, connect to the printed private instance, select its matching catalog, and confirm this one synthetic account. This SQL only prepares the acceptance test.
+
+   ```sql
+   IF DB_NAME() NOT LIKE N'NexoraSmoke[_]%'
+       THROW 51011, 'Unexpected smoke catalog.', 1;
+   UPDATE dbo.AspNetUsers SET EmailConfirmed = 1
+   WHERE NormalizedEmail = N'NEXORA.CUSTOMER@EXAMPLE.TEST';
+   IF @@ROWCOUNT <> 1
+       THROW 51012, 'Synthetic customer account missing.', 1;
+   ```
+
+3. As staff, create an active product with stock and a discount. As the synthetic customer, add two units, create a shipping address, and place a Cash on Delivery order. Open the Mailpit inbox and expect one **Order #N placed** message to `nexora.customer@example.test`. Check the purchase values against the confirmation page in both HTML and plain text. **View your order** should open `http://localhost:4200/orders/N` for that customer. [Local inbox](http://127.0.0.1:8025)
+4. To check replay, use browser DevTools Network to copy the successful `POST /api/orders` request as fetch. Run it once in the same synthetic storefront session without editing the body. Expect HTTP 201 for the same order number and no second placement message. Keep the copied request in the disposable session because it contains its bearer token.
+5. In the staff order view, advance the order through **Confirmed**, **Processing**, **Shipped**, and **Delivered**. Confirm payment at delivery when the total is positive. Mailpit should show one email for each of Confirmed, Shipped, and Delivered. Processing should leave the inbox count unchanged.
+6. Place two more orders, cancel one as the customer and one as staff, and check for a single **Order #N cancelled** message per order sent to the customer. Stop the API and storefront, follow the disposable database cleanup in the stable MVP guide, then run `docker stop nexora-mailpit` and close the API terminal to discard its synthetic environment variables.

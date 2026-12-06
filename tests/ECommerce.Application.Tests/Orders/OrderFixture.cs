@@ -22,6 +22,7 @@ internal sealed class OrderFixture
     internal IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>();
     internal IPricingService Pricing { get; } = Substitute.For<IPricingService>();
     internal ICheckoutConfirmation Confirmation { get; } = Substitute.For<ICheckoutConfirmation>();
+    internal IOrderNotificationService Notifications { get; } = Substitute.For<IOrderNotificationService>();
     internal OrderService Service { get; }
 
     internal OrderFixture()
@@ -36,7 +37,7 @@ internal sealed class OrderFixture
             return ("fixture-confirmation", DateTimeOffset.UtcNow.AddMinutes(10));
         });
         Confirmation.Validate(Arg.Any<int>(), "fixture-confirmation").Returns(_ => fingerprint);
-        Service = new(Orders, Carts, Addresses, Inventory, CartItems, UnitOfWork, CommerceFixtures.CreateMapper(), Pricing, Confirmation);
+        Service = new(Orders, Carts, Addresses, Inventory, CartItems, UnitOfWork, CommerceFixtures.CreateMapper(), Pricing, Confirmation, Notifications);
     }
 
     internal static Order HistoricalOrder(OrderStatus status = OrderStatus.Pending, PaymentStatus payment = PaymentStatus.Pending) => new()
@@ -66,5 +67,6 @@ internal sealed class OrderFixture
         await UnitOfWork.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
         await Inventory.AssertNoStockChangeAsync();
         CartItems.DidNotReceive().Delete(Arg.Any<CartItem>());
+        Assert.Empty(Notifications.ReceivedCalls());
     }
 }

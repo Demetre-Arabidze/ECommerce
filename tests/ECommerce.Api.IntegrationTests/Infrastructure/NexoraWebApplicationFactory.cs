@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using ECommerce.Application.Contracts.Repositories;
+using ECommerce.Application.Contracts.Services;
 using ECommerce.Infrastructure.Data;
 using ECommerce.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection;
@@ -17,7 +18,7 @@ namespace ECommerce.Api.IntegrationTests.Infrastructure;
 internal sealed class NexoraWebApplicationFactory(
     string connectionString, DatabaseProbes probes, SqlDiagnostics diagnostics,
     int loginLimit = 5000, int registrationLimit = 5000, int windowSeconds = 60,
-    TimeProvider? checkoutClock = null) : WebApplicationFactory<Program>
+    TimeProvider? checkoutClock = null, OrderEmailHostOptions? orderEmails = null) : WebApplicationFactory<Program>
 {
     internal const string TestEnvironment = "IntegrationTesting";
 
@@ -36,6 +37,20 @@ internal sealed class NexoraWebApplicationFactory(
 
     protected override IHost CreateHost(IHostBuilder builder)
     {
+        if (orderEmails is { } email)
+        {
+            _configuration["OrderNotifications:Enabled"] = email.NotificationsEnabled.ToString();
+            _configuration["Email:Enabled"] = email.SmtpEnabled.ToString();
+            _configuration["Email:Host"] = "127.0.0.1";
+            _configuration["Email:Port"] = "1025";
+            _configuration["Email:TlsMode"] = "None";
+            _configuration["Email:SenderAddress"] = "orders@example.test";
+            _configuration["EmailOutbox:Enabled"] = email.OutboxEnabled.ToString();
+            _configuration["EmailTemplates:ApplicationBaseUrl"] = "https://store.example.test/";
+            if (email.SmtpEnabled && email.OutboxEnabled)
+                _configuration["EmailOutbox:EncryptionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        }
+
         // The minimal entry point binds JWT settings before Build. The deferred factory
         // supplies these values to the entry point as in-process arguments.
         builder.UseEnvironment(TestEnvironment);
@@ -66,6 +81,12 @@ internal sealed class NexoraWebApplicationFactory(
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(checkoutClock));
             services.Replace(ServiceDescriptor.Scoped<IInventoryRepository, ObservedInventoryRepository>());
             services.Replace(ServiceDescriptor.Scoped<UserManager<ApplicationUser>, ObservedUserManager>());
+            if (orderEmails is { } email)
+            {
+                // The tests drive outbox processing explicitly so assertions can inspect committed rows before delivery.
+                services.RemoveAll<IHostedService>();
+                services.Replace(ServiceDescriptor.Singleton<IEmailService>(email.Sender));
+            }
         });
     }
 
@@ -76,3 +97,6 @@ internal sealed class NexoraWebApplicationFactory(
         HandleCookies = false
     });
 }
+
+internal sealed record OrderEmailHostOptions(IEmailService Sender, bool NotificationsEnabled = true,
+    bool SmtpEnabled = true, bool OutboxEnabled = true);

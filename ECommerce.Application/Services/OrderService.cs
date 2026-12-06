@@ -20,6 +20,7 @@ namespace ECommerce.Application.Services
         private readonly IUnitOfWork _unitOfWork;
         private readonly IMapper _mapper;
         private readonly ICheckoutConfirmation _confirmation;
+        private readonly IOrderNotificationService _notifications;
 
         public OrderService(
             IOrderRepository orderRepository,
@@ -30,7 +31,8 @@ namespace ECommerce.Application.Services
             IUnitOfWork unitOfWork,
             IMapper mapper,
             IPricingService pricingService,
-            ICheckoutConfirmation confirmation)
+            ICheckoutConfirmation confirmation,
+            IOrderNotificationService notifications)
         {
             _orderRepository = orderRepository;
             _cartRepository = cartRepository;
@@ -41,6 +43,7 @@ namespace ECommerce.Application.Services
             _mapper = mapper;
             _pricingService = pricingService;
             _confirmation = confirmation;
+            _notifications = notifications;
         }
 
 
@@ -145,6 +148,7 @@ namespace ECommerce.Application.Services
                     cart.Items.Remove(item);
                 }
                 cart.UpdatedAt = DateTime.UtcNow;
+                await _notifications.StagePlacedAsync(order);
                 await _unitOfWork.SaveChangesAsync();
             });
 
@@ -411,6 +415,7 @@ namespace ECommerce.Application.Services
                 order.Status = request.Status;
                 order.UpdatedAt = DateTime.UtcNow;
 
+                await _notifications.StageStatusChangeAsync(order);
                 await _unitOfWork.SaveChangesAsync();
             });
 
@@ -548,6 +553,7 @@ namespace ECommerce.Application.Services
                 order.UpdatedAt = DateTime.UtcNow;
 
                 // 8. SAVE CHANGES
+                await _notifications.StageStatusChangeAsync(order);
                 await _unitOfWork.SaveChangesAsync();
             });
 

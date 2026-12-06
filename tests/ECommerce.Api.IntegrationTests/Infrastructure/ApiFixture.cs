@@ -97,6 +97,9 @@ public sealed class ApiFixture : IAsyncLifetime
     internal NexoraWebApplicationFactory CreateCheckoutHost(TimeProvider clock) =>
         new(_database.ConnectionString, Probes, Diagnostics, checkoutClock: clock);
 
+    internal NexoraWebApplicationFactory CreateOrderEmailHost(OrderEmailHostOptions options) =>
+        new(_database.ConnectionString, Probes, Diagnostics, orderEmails: options);
+
     internal AsyncServiceScope CreateScope() => Factory.Services.CreateAsyncScope();
 
     internal ApplicationDbContext OpenVerificationContext() => new(

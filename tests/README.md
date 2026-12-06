@@ -295,6 +295,22 @@ try {
 
 Expect all eleven migrations to apply and the disposable database and instance to be removed. Both test classes run in the existing CI job and their results are included in `api-integration-results`. [Outbox configuration and guarantees](../docs/email-service.md#transactional-email-outbox)
 
+## Phase 10.1D1 customer order email
+
+`OrderNotificationTests` verifies the Application template inputs, order snapshots, failure to find an eligible recipient, and the event keys. The SQL `OrderEmailNotificationTests` uses the real API and outbox with a fake sender. It checks checkout replay, fulfillment, both cancellation paths, concurrent confirmation, transport failure after commit, and disabled or unconfirmed recipients. A save interceptor forces a rollback after the order mutation and email have both been written inside the transaction. The test verifies that neither change commits.
+
+```powershell
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~OrderNotificationTests'
+$env:NEXORA_TEST_SQL = 'LocalDB'
+try {
+    dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~OrderEmailNotificationTests' -- xUnit.DiagnosticMessages=true
+} finally {
+    Remove-Item Env:NEXORA_TEST_SQL
+}
+```
+
+Expect eleven migrations and LocalDB cleanup. Both classes run in the existing CI jobs. The optional Mailpit walkthrough checks delivery and the storefront link using synthetic accounts in a separate disposable database. [Manual order email acceptance](../docs/email-service.md#manual-order-email-acceptance-with-mailpit)
+
 ## GitHub Actions CI
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs Nexora CI on pushes to `main`, development branches such as `develop` or `development/**`, and `feature/**` including `feature/angular-frontend`. It also runs for pull requests targeting `main` and manual dispatches. For same-repository branches with an open pull request to `main`, the routing job lets the pull request run perform the checks. If the lookup fails, the push runs the checks. Obsolete runs are cancelled for the same branch or pull request.
