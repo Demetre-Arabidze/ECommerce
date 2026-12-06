@@ -96,10 +96,13 @@ For startup failures, first verify `sqllocaldb versions`, `NEXORA_TEST_SQL` in t
 
 The collection runs test cases serially. Each race uses independent HTTP requests and waits for two distinct request DbContexts at a test probe before a transaction lock, at EF's save boundary, or at the inventory repository's stock-update boundary. The inventory decorator forwards to the real repository. All waits are bounded, and the tests inspect the committed rows with a fresh context. The registration probe targets only the synthetic email. It verifies the persisted Identity row before replacing the role result or throwing an exception. When registration has no active transaction, it also checks whether the row is already visible on an independent connection. Diagnostics retain exception types and SQL error numbers only.
 
-### Confirmed defects
+### Audit resolutions
 
 | Audit finding | Local observation |
 | --- | --- |
+| SEC-01 | `JwtAccountSecurityTests` verifies that password changes, role changes, disablement, and account deletion invalidate affected JWTs. |
+| SEC-02 | `LoginProtectionTests` verifies Identity lockout, distinct login and registration rate limits, and `Retry-After` handling. |
+| COR-01 | `CheckoutReliabilityTests` and `CheckoutSnapshotTests` verify that checkout confirms a server-reviewed purchase and that same-key recovery preserves order, stock, and cart integrity. |
 | COR-02 | Before Phase 9.7.7A, concurrent creation and same-product inserts could return HTTP 500 with SQL error 2601, and two successful cart increments could leave only one increment persisted. The five affected cases now pass in the standard suite. Concurrent duplicate wishlist additions return one success and one HTTP 409. |
 | COR-03 | Phase 9.7.6 promoted the final-unit checkout regression with HTTP 201/409. Phase 9.7.7B promoted the remaining regressions for stock-out, cancellation, first-address creation, and switching the default. |
 | COR-04 | Phase 9.7.8A promoted coverage for the 151-character product name, 501-character image URL, null description, and fractional-cent price. These inputs now return field-level HTTP 400 errors before persistence. Stored boundary values are verified for creation and updates. |
@@ -114,6 +117,8 @@ Run regressions by audit ID to inspect their response and persisted-state assert
 $env:NEXORA_TEST_SQL = 'LocalDB'
 dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~Cor0' --logger 'console;verbosity=detailed' -- xUnit.DiagnosticMessages=true
 ```
+
+At the stable MVP checkpoint, standard discovery with explicit execution disabled found 410 Application cases and 105 API cases, including both COR-08 regressions. The CI workflow runs the complete projects. The standalone checkout verifier checks the actual preview and submission shape with synthetic authentication and in-memory repositories. The staff catalog verifier uses a separate temporary LocalDB catalog and covers read contracts and product updates. [Checkpoint acceptance and release issues](../docs/stable-mvp.md#acceptance-and-open-issues)
 
 ### Remaining stabilization and later coverage
 
@@ -255,6 +260,15 @@ npm test -- --watch=false --include=src/app/features/shopping/shopping.spec.ts -
 ```
 
 For manual acceptance on a disposable catalog, stock a low-price product above 100 units. Add 100 and verify the cart rejects an increase, then reduce the quantity and proceed to checkout. Try a product priced at GEL 999,999,999.99 and verify that adding another one-cent item is rejected. Place a valid order and recover it with the same request to verify that it returns the same order without a second stock deduction. The focused SQL tests seed a legacy cart beyond Int32 capacity and verify recovery without using a development database.
+
+## Phase 9.7.9A category image URL validation
+
+Category creation and update trim the optional URL before applying the shared 500-character rule. The service uses the same rule for direct Application calls. The SQL integration cases verify that a padded 500-character URL is stored without padding, a 501-character URL returns an `ImageUrl` validation error with HTTP 400, and rejected writes preserve the original category. Null and omitted images are accepted on create and clear an existing image on update.
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter '(FullyQualifiedName~CatalogIntegrityTests&FullyQualifiedName~Category)|FullyQualifiedName~CategoryImageUrl' -- xUnit.DiagnosticMessages=true
+```
 
 ## GitHub Actions CI
 

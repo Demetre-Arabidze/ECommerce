@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ECommerce.Api.IntegrationTests.Infrastructure;
+using ECommerce.Application.DTOs.Categories;
 using ECommerce.Application.DTOs.Products;
 using ECommerce.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -115,12 +116,80 @@ public sealed class CatalogValidationTests(ApiFixture fixture)
         await AssertValidationAsync(response, "ImageUrl", ct);
     }
 
-    private static async Task AssertValidationAsync(HttpResponseMessage response, string field, CancellationToken ct)
+    [Fact]
+    public async Task CategoryImageUrl_EnforcesTrimmedBoundaryOnCreateAndUpdate()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var staff = await fixture.SignInAsync("StoreManager");
+        var parent = await CatalogIntegrityTests.CreateCategoryAsync(staff);
+        var firstUrl = ImageUrl(500);
+        var secondUrl = firstUrl[..^1] + "y";
+        var invalidUrl = $"  {ImageUrl(501)}  ";
+        var name = $"Image boundary {Guid.NewGuid():N}";
+        var rejectedName = $"Rejected {Guid.NewGuid():N}";
+
+        var created = await staff.PostAsync<CategoryDto>("/api/categories", new
+        {
+            Name = name, ImageUrl = $"  {firstUrl}  ", ParentId = parent.Id
+        }, HttpStatusCode.Created);
+        Assert.Equal(firstUrl, created.ImageUrl);
+
+        using var editedResponse = await staff.PutAsJsonAsync($"/api/categories/{created.Id}", new
+        {
+            Name = name, ImageUrl = $"  {secondUrl}  ", ParentId = parent.Id, Description = "Saved description"
+        }, ct);
+        var edited = await editedResponse.ReadAsync<CategoryDto>(HttpStatusCode.OK);
+        Assert.Equal(secondUrl, edited.ImageUrl);
+
+        using var rejectedCreate = await staff.PostAsJsonAsync("/api/categories",
+            new { Name = rejectedName, ImageUrl = invalidUrl }, ct);
+        using var rejectedUpdate = await staff.PutAsJsonAsync($"/api/categories/{created.Id}",
+            new { Name = rejectedName, Description = "Rejected description", ImageUrl = invalidUrl }, ct);
+        const string message = "Category image URL cannot exceed 500 characters.";
+        await AssertValidationAsync(rejectedCreate, "ImageUrl", ct, message);
+        await AssertValidationAsync(rejectedUpdate, "ImageUrl", ct, message);
+
+        await using var db = fixture.OpenVerificationContext();
+        var saved = await db.Categories.AsNoTracking().SingleAsync(row => row.Id == created.Id, ct);
+        Assert.Equal((name, "Saved description", secondUrl, (int?)parent.Id),
+            (saved.Name, saved.Description, saved.ImageUrl, saved.ParentId));
+        Assert.False(await db.Categories.AnyAsync(row => row.Name == rejectedName, ct));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CategoryImageUrl_NullOrOmittedIsAcceptedAndClearsAnExistingImage(bool omit)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var staff = await fixture.SignInAsync("StoreManager");
+        var name = $"Optional image {Guid.NewGuid():N}";
+        object request = omit ? new { Name = name } : new { Name = name, ImageUrl = (string?)null };
+
+        var created = await staff.PostAsync<CategoryDto>("/api/categories", request, HttpStatusCode.Created);
+        Assert.Null(created.ImageUrl);
+        var path = $"/api/categories/{created.Id}";
+        using var added = await staff.PutAsJsonAsync(path, new { Name = name, ImageUrl = ImageUrl(500) }, ct);
+        Assert.Equal(ImageUrl(500), (await added.ReadAsync<CategoryDto>(HttpStatusCode.OK)).ImageUrl);
+
+        using var cleared = await staff.PutAsJsonAsync(path, request, ct);
+        Assert.Null((await cleared.ReadAsync<CategoryDto>(HttpStatusCode.OK)).ImageUrl);
+        await using var db = fixture.OpenVerificationContext();
+        Assert.Null(await db.Categories.Where(row => row.Id == created.Id).Select(row => row.ImageUrl).SingleAsync(ct));
+    }
+
+    private static async Task AssertValidationAsync(HttpResponseMessage response, string field, CancellationToken ct,
+        string? expectedMessage = null)
     {
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         using var details = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(ct));
-        Assert.NotEmpty(details.RootElement.GetProperty("errors").GetProperty(field).EnumerateArray());
+        var errors = details.RootElement.GetProperty("errors").GetProperty(field);
+        Assert.NotEmpty(errors.EnumerateArray());
+        if (expectedMessage is not null)
+        {
+            Assert.Contains(errors.EnumerateArray(), error => error.GetString() == expectedMessage);
+        }
     }
 
     private static string ImageUrl(int length)

@@ -39,14 +39,7 @@ Final checkout uses one Serializable transaction and acquires a SQL application 
 
 `20261206005215_AddCheckoutIdempotency` adds nullable `CheckoutKey` (`uniqueidentifier`) and `CheckoutRequestFingerprint` (`char(64)`) columns to `Orders`. A filtered unique index enforces one order per user and key, and a check constraint requires both values or neither. Historical rows retain their existing order IDs and snapshots and have no checkout identity. Earlier migrations are preserved. [EF Core filtered indexes](https://learn.microsoft.com/ef/core/modeling/indexes)
 
-Review and back up the target database before applying the migration. Configure the API for an explicitly approved database and verify the expected server and database names before executing the update. Use the normal configuration provider for the database and existing JWT settings.
-
-```powershell
-dotnet ef migrations script 20261130150632_AddOrderDiscountSnapshots 20261206005215_AddCheckoutIdempotency --project ECommerce.Infrastructure --startup-project ECommerce_API
-dotnet ef database update 20261206005215_AddCheckoutIdempotency --project ECommerce.Infrastructure --startup-project ECommerce_API
-```
-
-Deploy the matching API and Angular client together. Older checkout clients cannot place orders under the new contract.
+Follow the [database upgrade guide](database-upgrade.md) to review the history, back up the target, and apply through the current tenth migration. Deploy the matching API and Angular client together. Checkout requires the preview and order request fields described above.
 
 ## Angular recovery and acceptance
 
@@ -58,4 +51,4 @@ Angular cancels obsolete preview requests and only enables placement for the cur
 4. Edit the reviewed address or change a line's price or quantity after the preview. Verify the API rejects stale confirmation. Review the new preview, confirm the updated details, and choose Place order again.
 5. Test an expired preview and the last-unit race using the isolated API suite. Those tests control expiry without waiting ten minutes.
 
-Cash on delivery is the only supported payment method. Preview does not reserve stock, and inventory, cancellation and address-contention handling outside checkout remains separate. The browser displays monetary amounts using JavaScript numbers. The API compares money as decimals, so a total it cannot represent exactly in the browser can be rejected by the additional monetary assertion.
+Cash on delivery is the only supported payment method. Preview does not reserve stock, and inventory, cancellation and address-contention handling outside checkout remains separate. The API caps new gross subtotals and totals at GEL 999,999,999.99 so Angular can round-trip previews to the cent. Matching replays still return historical snapshots. [Cart and checkout numeric limits](../tests/README.md#phase-978b-cart-and-checkout-numeric-limits)

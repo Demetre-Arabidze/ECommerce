@@ -78,18 +78,18 @@ public sealed class CatalogAddressReviewDtoTests
     }
 
     [Theory]
-    [InlineData(500, true, true)]
-    [InlineData(501, false, true)]
-    [InlineData(2048, false, true)]
-    [InlineData(2049, false, false)]
-    public void ImageUrl_Cor04_UsesProductStorageLimitAndPreservesCategoryRules(int length, bool validProduct, bool validCategory)
+    [InlineData(500, true)]
+    [InlineData(501, false)]
+    public void ProductAndCategoryImageUrls_UseTheTrimmedStorageLimit(int length, bool valid)
     {
         const string prefix = "https://example.test/";
         var url = prefix + new string('a', length - prefix.Length);
 
-        Assert.Equal(validProduct ? [] : ["ImageUrl"], InvalidFields(new AddProductImageDto { ImageUrl = $" {url} ", DisplayOrder = 1 }));
-        Assert.Equal(validCategory ? [] : ["ImageUrl"], InvalidFields(new CreateCategoryDto { Name = "Audio", ImageUrl = url }));
-        Assert.Equal(validCategory ? [] : ["ImageUrl"], InvalidFields(new UpdateCategoryDto { Name = "Audio", ImageUrl = url }));
+        var input = $"  {url}  ";
+        var expected = valid ? Array.Empty<string>() : ["ImageUrl"];
+        Assert.Equal(expected, InvalidFields(new AddProductImageDto { ImageUrl = input, DisplayOrder = 1 }));
+        Assert.Equal(expected, InvalidFields(new CreateCategoryDto { Name = "Audio", ImageUrl = input }));
+        Assert.Equal(expected, InvalidFields(new UpdateCategoryDto { Name = "Audio", ImageUrl = input }));
     }
 
     [Fact]

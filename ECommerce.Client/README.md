@@ -14,7 +14,7 @@ npm start
 
 Open [the storefront](http://localhost:4200), [the staff dashboard](http://localhost:4200/staff), or [the development API check](http://localhost:4200/dev/api-check). Product search opens the catalog. Cart and wishlist require the Customer role. Staff routes require Admin or StoreManager. The dashboard, products, categories, inventory, and orders are connected to the API.
 
-From the repository root in a second terminal, start the backend with `dotnet run --project ECommerce_API --launch-profile https`. If the browser does not trust the local development certificate, run `dotnet dev-certs https --trust` and verify that [the categories endpoint](https://localhost:7069/api/categories) opens directly. The storefront and diagnostic page use this endpoint. Start Angular on `localhost:4200` to match the backend's development CORS policy.
+Start the API in a second terminal using the [disposable database setup](../docs/stable-mvp.md#start-with-a-disposable-database). If the browser does not trust the local development certificate, run `dotnet dev-certs https --trust` and verify that [the categories endpoint](https://localhost:7069/api/categories) opens directly. Start Angular on `localhost:4200` to match the backend's development CORS policy.
 
 The theme initially follows your system setting. The theme button saves an explicit override in this browser's local storage and applies it across both layouts.
 
@@ -35,7 +35,7 @@ The browser keeps the JWT and session metadata in sessionStorage for the current
 
 Open [Products](http://localhost:4200/products) to browse the live ASP.NET Core catalog. Search text, exact brand and category filters, original price range, availability, sort, and pagination are stored in the URL. The frontend uses the backend result count, GEL pricing, and ratings. Older category links redirect to the catalog with their category selected.
 
-When the backend is running with the Phase 4 build, browse a product with and without an image or reviews, then open a product detail link. The catalog and detail response include the primary image URL. The browser loads the image directly when present. Products without an image show a local fallback.
+Browse a product with and without an image or reviews, then open a product detail link. The catalog and detail response include the primary image URL. The browser loads the image directly when present. Products without an image show a local fallback.
 
 The homepage uses one page of eight products sorted by newest. It shows offers only among those results. The product details route shows availability, pricing and savings, a gallery, specifications, and public reviews.
 
@@ -84,13 +84,13 @@ Paid sales sum paid, non-cancelled orders. Customer totals count users assigned 
 
 ## Staff products and categories
 
-Restart the API with the Phase 9.2 build. Admin and StoreManager can use `GET /api/products/admin`, `GET /api/products/admin/{id}`, and the staff detail `/images` and `/specifications` reads. The public catalog continues to show active products.
+Admin and StoreManager can use `GET /api/products/admin`, `GET /api/products/admin/{id}`, and the staff detail `/images` and `/specifications` reads. The public catalog shows active products.
 
 1. Sign in as an authorized staff user and open [Products](http://localhost:4200/staff/products). Verify filtering and pagination, then open an inactive product. Check its original price, stock, images, and specifications.
 2. With approved test data, create a product and confirm it starts active with zero stock. Add an HTTP or HTTPS image by URL, set it as primary, and add or edit a specification. Confirm a deactivation, then reactivate the product. Only Admin sees the separate soft-delete action, which leaves the product inactive and retrievable by staff.
 3. Open [Categories](http://localhost:4200/staff/categories). Create a root and a subcategory using approved test data. Edit the parent and check that the edited category and its descendants are excluded from the parent options. With an authorized Admin, check deletion confirmation and server conflicts for categories containing products or subcategories. Return to the storefront to see its fresh category list.
 
-The forms use the existing SQL limits of 150 characters for product names and 500 characters for image URLs, even though their request DTOs allow more. A blank product description is sent as an empty string because the SQL column is required. Product image display order can be set at creation. The existing API supports primary-image selection and removal.
+The product forms and API enforce limits of 150 trimmed characters for names and 500 for image URLs. A blank product description is sent as an empty string. Product image display order can be set at creation, and the API handles primary selection and replacement. Category images are optional and use the same 500-character URL limit. [Category image URL verification](../tests/README.md#phase-979a-category-image-url-validation)
 
 Run the staff integration verification from the repository root with `dotnet run --project tests/ECommerce.StaffCatalog.Verification -c Release`. It requires SQL Server LocalDB and uses a randomly named disposable database with fixture authentication.
 

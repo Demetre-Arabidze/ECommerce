@@ -4,6 +4,7 @@ using ECommerce.Application.DTOs.Categories;
 using ECommerce.Application.Exceptions;
 using ECommerce.Domain.Entities;
 using MapsterMapper;
+using System.ComponentModel.DataAnnotations;
 
 namespace ECommerce.Application.Services
 {
@@ -58,6 +59,8 @@ namespace ECommerce.Application.Services
                     "Category name cannot be empty.");
             }
 
+            ValidateImageUrl(request);
+
             var category = new Category
             {
                 Name = request.Name.Trim(),
@@ -94,6 +97,7 @@ namespace ECommerce.Application.Services
                         "Category name cannot be empty.");
                 }
 
+                ValidateImageUrl(request);
                 await ValidateParentAsync(id, request.ParentId);
                 category.Name = request.Name.Trim();
                 category.Description = request.Description?.Trim();
@@ -135,6 +139,16 @@ namespace ECommerce.Application.Services
                 _categoryRepository.Delete(category);
                 await _unitOfWork.SaveChangesAsync();
             });
+
+        private static void ValidateImageUrl(CreateCategoryDto request)
+        {
+            var context = new ValidationContext(request) { MemberName = nameof(CreateCategoryDto.ImageUrl) };
+            var errors = new List<ValidationResult>();
+            if (!Validator.TryValidateProperty(request.ImageUrl, context, errors))
+            {
+                throw new BadRequestException(string.Join(" ", errors.Select(error => error.ErrorMessage)));
+            }
+        }
 
         // VALIDATE CATEGORY HIERARCHY
         private async Task ValidateParentAsync(

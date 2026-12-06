@@ -96,6 +96,57 @@ public sealed class CategoryServiceTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task CreateOrUpdateAsync_PersistsTrimmedBoundaryUrlOrNull(bool update, bool hasImage)
+    {
+        var url = hasImage ? "https://example.test/".PadRight(500, 'x') : null;
+        var input = url is null ? null : $"  {url}  ";
+        var existing = new Category { Id = Id, Name = "Original", ImageUrl = "https://example.test/original" };
+        _categories.GetByIdAsync(Id).Returns(existing);
+
+        var saved = update
+            ? await _service.UpdateAsync(Id, new UpdateCategoryDto { Name = "Audio", ImageUrl = input })
+            : await _service.CreateAsync(new CreateCategoryDto { Name = "Audio", ImageUrl = input });
+
+        Assert.Equal(url, saved.ImageUrl);
+        if (update)
+        {
+            Assert.Equal(url, existing.ImageUrl);
+        }
+        else
+        {
+            await _categories.Received(1).AddAsync(Arg.Is<Category>(row => row.ImageUrl == url));
+        }
+        await _work.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateOrUpdateAsync_RejectsOversizedImageUrlWithoutChangingSavedData(bool update)
+    {
+        var url = "https://example.test/".PadRight(501, 'x');
+        var input = $"  {url}  ";
+        var existing = new Category
+        {
+            Id = Id, Name = "Original", Description = "Saved description", ImageUrl = "https://example.test/original", ParentId = 3
+        };
+        _categories.GetByIdAsync(Id).Returns(existing);
+
+        var error = await Assert.ThrowsAsync<BadRequestException>(() => update
+            ? _service.UpdateAsync(Id, new UpdateCategoryDto { Name = "Changed", ImageUrl = input })
+            : _service.CreateAsync(new CreateCategoryDto { Name = "Changed", ImageUrl = input }));
+
+        Assert.Equal("Category image URL cannot exceed 500 characters.", error.Message);
+        Assert.Equal(("Original", "Saved description", "https://example.test/original", (int?)3),
+            (existing.Name, existing.Description, existing.ImageUrl, existing.ParentId));
+        await AssertNoWritesAsync();
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task CreateOrUpdateAsync_WithMissingParent_RejectsWithoutWriting(bool update)
