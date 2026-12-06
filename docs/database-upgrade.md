@@ -2,6 +2,8 @@
 
 Run these steps manually against the approved development catalog. Stop applications and other writers that use it until verification is complete. Use an account authorized for schema changes and backups. The disposable catalog in the [smoke-test guide](stable-mvp.md#start-with-a-disposable-database) is a separate target.
 
+The migration command and checks on this page target the original ten-migration MVP checkpoint. Running the pinned command below against a catalog that already has `AddEmailOutbox` would downgrade it and drop `OutboxMessages`. Phase 10.1 email acceptance uses a separate disposable catalog with all eleven migrations. [Email integration acceptance walkthrough](email-integration-acceptance.md)
+
 ## Migration order
 
 | Migration ID | Effect |

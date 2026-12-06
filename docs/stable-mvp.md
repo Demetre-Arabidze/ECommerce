@@ -2,6 +2,8 @@
 
 Use this checklist with synthetic accounts and an approved disposable database. The [project README](../README.md) describes the system and links to the detailed feature and testing documentation.
 
+The startup block below targets the original ten-migration MVP checkpoint. For the current disposable email setup, including migration eleven and loopback Mailpit, use the [email integration acceptance walkthrough](email-integration-acceptance.md).
+
 ## Start with a disposable database
 
 Use Windows PowerShell, SQL Server Express LocalDB, `sqlcmd`, .NET 10 with EF CLI 10.0.15, Node.js 24.22.3, and npm 11.19.1. Run the following from the repository root in a dedicated API terminal. Use a trusted local HTTPS development certificate. If needed, trust it with `dotnet dev-certs https --trust` before starting.
@@ -123,4 +125,4 @@ Phase 9.7.9A closed the category image URL release blocker. Create and update ac
 
 For databases upgrading from before `PrepareOrderCheckout`, check for open legacy orders with payment method `0`. The migration uses that default and fulfillment requires a recognized payment method. Confirm the intended method before any reviewed data correction. [Database verification](database-upgrade.md#5-verify-before-enabling-writes)
 
-Operational limits include per-tab JWT storage, process-local request limits, inventory writes without idempotency keys, and full inventory movement lists. The [project README](../README.md#mvp-scope) lists deferred features, including email notifications and browser automation.
+Operational limits include per-tab JWT storage, process-local request limits, inventory writes without idempotency keys, and full inventory movement lists. This checkpoint predates Phase 10.1 email notifications. [Current email acceptance walkthrough](email-integration-acceptance.md)

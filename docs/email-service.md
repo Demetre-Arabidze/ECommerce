@@ -1,5 +1,7 @@
 # Email service and templates
 
+For a single end-to-end run of all nine notifications with synthetic accounts and disposable LocalDB, use the [email integration acceptance walkthrough](email-integration-acceptance.md).
+
 Application code can send an `EmailMessageDto` through `IEmailService.SendAsync`, with a recipient address, subject, body, and a cancellation token. A message can carry plain text, HTML, or both. Infrastructure builds the MIME message and sends it with MailKit. Delivery is disabled by default in both API configurations. Existing business operations have no email integration.
 
 Successful completion means the SMTP server accepted the message for delivery. An inbox receipt is a separate event. A disabled sender or failed delivery throws `EmailDeliveryException`. A connection or delivery deadline throws `TimeoutException`, and caller cancellation propagates as cancellation. Logs keep the stage and exception type. Provider replies, addresses, subjects, bodies, and credentials stay out of those logs and error messages. A timeout before SMTP acknowledgement leaves delivery uncertain.
