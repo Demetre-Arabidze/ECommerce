@@ -162,11 +162,16 @@ public sealed class ProductImageIntegrityTests(ApiFixture fixture)
         db.Products.Add(product);
         await db.SaveChangesAsync(ct);
 
+        var appliedBefore = (await db.Database.GetAppliedMigrationsAsync(ct)).ToArray();
+        var pendingBefore = (await db.Database.GetPendingMigrationsAsync(ct)).ToArray();
+        Assert.Equal(9, appliedBefore.Length);
+        Assert.NotEmpty(pendingBefore);
+        Assert.Equal("20261206135515_AddUniquePrimaryProductImageIndex", pendingBefore[0]);
+
         var error = await Assert.ThrowsAsync<SqlException>(() => db.Database.MigrateAsync(ct));
         Assert.Equal(51001, error.Number);
-        Assert.Equal(9, (await db.Database.GetAppliedMigrationsAsync(ct)).Count());
-        Assert.Equal("20261206135515_AddUniquePrimaryProductImageIndex",
-            Assert.Single(await db.Database.GetPendingMigrationsAsync(ct)));
+        Assert.Equal(appliedBefore, (await db.Database.GetAppliedMigrationsAsync(ct)).ToArray());
+        Assert.Equal(pendingBefore, (await db.Database.GetPendingMigrationsAsync(ct)).ToArray());
 
         var images = await db.ProductImages.AsNoTracking().Where(row => row.ProductId == product.Id)
             .OrderBy(row => row.Id).ToListAsync(ct);
