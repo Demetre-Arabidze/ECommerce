@@ -204,3 +204,30 @@ A newly placed order queues a separate branded HTML/plain-text email for each di
 2. Place a Cash on Delivery order from the synthetic customer account. In Mailpit, expect exactly two **New order #N** messages, one to `ops@example.test` and one to `dispatch@example.test`. The unconfirmed customer receives no placement email. In both staff message formats, compare the item count, GEL total, and order and payment statuses against the staff order view. The staff messages omit the shipping address and customer email. [Local inbox](http://127.0.0.1:8025)
 3. Open **View order in staff dashboard** in the synthetic staff session. Verify that the link opens `http://localhost:4200/staff/orders/N` and that a customer-only session is denied access. Replay the successful checkout request in the same synthetic session using the Network procedure in the order walkthrough. Expect the same order number and no extra staff messages.
 4. Stop the API and set `$env:StaffNotifications__NewOrderEnabled = 'false'`, then restart it with the same disposable database. Place a second order and confirm it succeeds with no staff email. Use the disposable database and Mailpit cleanup from the order walkthrough.
+
+## Staff stock alerts
+
+`StaffNotifications__LowStockEnabled` and `StaffNotifications__OutOfStockEnabled` independently enable each alert type. Both default to `false`. They share `StaffNotifications__Enabled`, the validated staff recipient list, and the SMTP, outbox, and storefront settings used for new-order mail. A disabled switch skips that event at the time of the movement. Enabling it later starts with future movements. Messages already queued can still deliver through the worker.
+
+| Alert | Successful stock movement for an active product |
+| --- | --- |
+| Low stock | Stock decreases from above `MinimumStock` to a positive quantity at or below it |
+| Out of stock | Stock decreases from any positive quantity to zero |
+
+A direct drop to zero is an out-of-stock event, including when that type is disabled. A minimum of zero therefore allows only out-of-stock alerts. Reductions that remain in the same range and increases during stock recovery produce no alerts. Restocking above the minimum permits a future low-stock crossing. Any positive restock permits another out-of-stock crossing. Product creation and edits to the threshold produce no alerts.
+
+Manual stock changes, checkout, and cancellation share the movement workflow. The movement, stock update, and alert rows commit together. The saved movement ID, alert type, and recipient digest form the deduplication key. Checkout replay creates no new movement or alert. For each distinct recipient, the branded HTML and plain-text message includes the product ID and name, previous and current stock, the minimum, and a link to the staff-only `/staff/inventory/{productId}` page. The existing outbox worker handles delivery after commit, including SMTP retries.
+
+### Manual staff stock alert check
+
+1. Use the synthetic staff account and loopback Mailpit from the [staff new-order walkthrough](#manual-staff-new-order-check). In the same disposable API terminal, set the following before startup. Keep the master staff switch, recipient list, SMTP, and outbox settings from that walkthrough.
+
+   ```powershell
+   $env:StaffNotifications__NewOrderEnabled = 'false'
+   $env:StaffNotifications__LowStockEnabled = 'true'
+   $env:StaffNotifications__OutOfStockEnabled = 'true'
+   ```
+
+2. Create an active product with minimum stock **3**. Open its inventory page as staff and stock in **7** units. Reduce the stock to **4**, then **3**, then **2**. Expect one **Low stock** message per distinct configured recipient for **4 → 3**. Open **Manage inventory** in the staff session and check the product and quantities in both email views. [Local Mailpit inbox](http://127.0.0.1:8025)
+3. Reduce **2 → 0**. Expect one **Out of stock** message per recipient. Restock to **7**, then adjust straight to **0**. Expect another out-of-stock alert for each recipient. Changing the minimum to **0** at zero stock produces no email. Stock in **1**, then remove it to verify the next out-of-stock alert at minimum zero.
+4. To check checkout, set the product minimum to **3**, restock to **4**, and buy one unit as the synthetic customer. Expect one low-stock alert per recipient. Replay the same successful checkout request using the disposable Network procedure in the [order walkthrough](#manual-order-email-acceptance-with-mailpit). Verify the same order number and no additional alert. Cancel the order and confirm stock returns to **4** without another alert. Then clean up the disposable database and Mailpit as described in the order walkthrough.

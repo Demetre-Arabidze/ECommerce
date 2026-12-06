@@ -341,6 +341,25 @@ try {
 
 Expect eleven migrations and successful cleanup. The optional Mailpit walkthrough covers the staff link and MIME alternatives through synthetic checkout. [Manual staff new-order check](../docs/email-service.md#manual-staff-new-order-check)
 
+## Phase 10.1D3B staff stock email
+
+`StockNotificationTests` uses the real movement workflow, disposable LocalDB, and a fake sender. It covers threshold boundaries, repeated reductions, direct depletion, minimum zero, recovery and subsequent crossings, inactive products, independent switches, and normalized recipients. It also verifies checkout replay, cancellation, concurrent stock writes, rollback after the alert insert, and SMTP retry after commit. `StaffNotificationSettingsTests` checks validation for all three staff notification switches.
+
+Run the entire API suite after changes to the shared movement workflow.
+
+```powershell
+dotnet build ECommerce.slnx -c Release
+dotnet test .\tests\ECommerce.Application.Tests -c Release --no-build
+$env:NEXORA_TEST_SQL = 'LocalDB'
+try {
+    dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --no-build -- xUnit.DiagnosticMessages=true
+} finally {
+    Remove-Item Env:NEXORA_TEST_SQL
+}
+```
+
+Expect eleven migrations and successful cleanup of the disposable databases and instances. [Manual staff stock alert check](../docs/email-service.md#manual-staff-stock-alert-check)
+
 ## GitHub Actions CI
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs Nexora CI on pushes to `main`, development branches such as `develop` or `development/**`, and `feature/**` including `feature/angular-frontend`. It also runs for pull requests targeting `main` and manual dispatches. For same-repository branches with an open pull request to `main`, the routing job lets the pull request run perform the checks. If the lookup fails, the push runs the checks. Obsolete runs are cancelled for the same branch or pull request.

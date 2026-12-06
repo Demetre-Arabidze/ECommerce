@@ -13,7 +13,7 @@ namespace ECommerce.Api.IntegrationTests.Infrastructure;
 
 internal static class TestData
 {
-    internal static async Task<ProductDto> CreateProductAsync(this HttpClient staff, string purpose, decimal price = 19.99m)
+    internal static async Task<ProductDto> CreateProductAsync(this HttpClient staff, string purpose, decimal price = 19.99m, int minimumStock = 1)
     {
         var label = $"{purpose} {Guid.NewGuid():N}";
         var category = await staff.PostAsync<CategoryDto>("/api/categories", new CreateCategoryDto
@@ -27,7 +27,7 @@ internal static class TestData
             Brand = "Nexora Tests",
             CategoryId = category.Id,
             Price = price,
-            MinimumStock = 1
+            MinimumStock = minimumStock
         }, HttpStatusCode.Created);
     }
 
@@ -62,9 +62,9 @@ internal static class TestData
         };
 
     internal static async Task<ProductDto> StockedProductAsync(this HttpClient staff, string purpose,
-        int stock = 8, decimal price = 19.99m)
+        int stock = 8, decimal price = 19.99m, int minimumStock = 1)
     {
-        var product = await staff.CreateProductAsync(purpose, price);
+        var product = await staff.CreateProductAsync(purpose, price, minimumStock);
         await staff.PostAsync<StockMovementDto>($"/api/inventory/{product.Id}/stock-in",
             new StockChangeDto { Quantity = stock, Reason = "Synthetic opening stock" }, HttpStatusCode.OK);
         return product;

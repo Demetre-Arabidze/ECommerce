@@ -1,4 +1,5 @@
 ﻿using ECommerce.Application.Contracts.Repositories;
+using ECommerce.Application.Contracts.Services;
 using ECommerce.Application.Exceptions;
 using ECommerce.Domain.Entities;
 using ECommerce.Domain.Enums;
@@ -10,10 +11,12 @@ namespace ECommerce.Infrastructure.Repositories
     public class InventoryRepository : IInventoryRepository
     {
         private readonly ApplicationDbContext _context;
+        private readonly IStaffStockNotificationService _stockNotifications;
 
-        public InventoryRepository(ApplicationDbContext context)
+        public InventoryRepository(ApplicationDbContext context, IStaffStockNotificationService stockNotifications)
         {
             _context = context;
+            _stockNotifications = stockNotifications;
         }
 
         // GET CURRENT PRODUCT STOCK
@@ -101,6 +104,10 @@ namespace ECommerce.Infrastructure.Repositories
             _context.StockMovements.Add(movement);
 
             await _context.SaveChangesAsync();
+
+            // Saving the movement supplies its identity. The caller still owns the transaction.
+            if (await _stockNotifications.TryStageAsync(movement))
+                await _context.SaveChangesAsync();
 
             return movement;
         }

@@ -33,13 +33,16 @@ public sealed class StaffNotificationSettingsTests
         Assert.DoesNotContain(invalidAddress.Trim(), error.Message);
     }
 
-    [Fact]
-    public async Task EnabledNewOrderSettingsRequireAtLeastOneAddress()
+    [Theory]
+    [InlineData("NewOrderEnabled")]
+    [InlineData("LowStockEnabled")]
+    [InlineData("OutOfStockEnabled")]
+    public async Task EnabledNotificationTypesRequireAtLeastOneAddress(string switchName)
     {
         using var host = BuildHost(new Dictionary<string, string?>
         {
             ["StaffNotifications:Enabled"] = "true",
-            ["StaffNotifications:NewOrderEnabled"] = "true"
+            [$"StaffNotifications:{switchName}"] = "true"
         });
 
         var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));

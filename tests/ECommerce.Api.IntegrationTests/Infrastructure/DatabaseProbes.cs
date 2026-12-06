@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
 using ECommerce.Application.Contracts.Repositories;
+using ECommerce.Application.Contracts.Services;
 using ECommerce.Domain.Entities;
 using ECommerce.Domain.Enums;
 using ECommerce.Infrastructure.Data;
@@ -63,9 +64,9 @@ internal sealed class ApplicationLockProbe(DatabaseProbes probes) : DbCommandInt
 
 internal sealed record StockWrite(ApplicationDbContext Db, int ProductId, int ExpectedStock, StockMovementType Type);
 
-internal sealed class ObservedInventoryRepository(ApplicationDbContext db, DatabaseProbes probes) : IInventoryRepository
+internal sealed class ObservedInventoryRepository(ApplicationDbContext db, DatabaseProbes probes, IStaffStockNotificationService stockNotifications) : IInventoryRepository
 {
-    private readonly InventoryRepository _repository = new(db);
+    private readonly InventoryRepository _repository = new(db, stockNotifications);
 
     public Task<Product?> GetProductStockAsync(int productId) => _repository.GetProductStockAsync(productId);
 

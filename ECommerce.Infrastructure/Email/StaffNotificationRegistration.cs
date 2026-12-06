@@ -13,14 +13,16 @@ public static class StaffNotificationRegistration
             .BindConfiguration("StaffNotifications")
             .Validate(settings => (settings.Recipients ?? []).All(StaffNotificationSettings.IsValidRecipient),
                 "Staff notification recipients must be valid email addresses without display names.")
-            .Validate(settings => !settings.NewOrdersRequested || settings.Recipients is { Length: > 0 },
-                "New-order staff notifications require at least one recipient.")
+            .Validate(settings => !settings.DeliveryRequested || settings.Recipients is { Length: > 0 },
+                "Staff notifications require at least one recipient.")
             .Validate<IOptions<EmailSettings>, IOptions<EmailOutboxSettings>, IOptions<EmailTemplateSettings>>(
-                (settings, smtp, outbox, templates) => !settings.CanStageNewOrders(smtp, outbox) || templates.Value.GetApplicationBaseUri() is not null,
-                "New-order staff notifications require EmailTemplates:ApplicationBaseUrl when delivery and outbox processing are enabled.")
+                (settings, smtp, outbox, templates) => !settings.CanDeliver(smtp, outbox) || templates.Value.GetApplicationBaseUri() is not null,
+                "Staff notifications require EmailTemplates:ApplicationBaseUrl when delivery and outbox processing are enabled.")
             .ValidateOnStart();
 
+        services.AddScoped<StaffEmailOutbox>();
         services.AddScoped<IStaffOrderNotificationService, StaffOrderNotificationService>();
+        services.AddScoped<IStaffStockNotificationService, StaffStockNotificationService>();
         return services;
     }
 }
@@ -29,12 +31,14 @@ internal sealed class StaffNotificationSettings
 {
     public bool Enabled { get; init; }
     public bool NewOrderEnabled { get; init; }
+    public bool LowStockEnabled { get; init; }
+    public bool OutOfStockEnabled { get; init; }
     public string?[]? Recipients { get; init; }
 
-    internal bool NewOrdersRequested => Enabled && NewOrderEnabled;
+    internal bool DeliveryRequested => Enabled && (NewOrderEnabled || LowStockEnabled || OutOfStockEnabled);
 
-    internal bool CanStageNewOrders(IOptions<EmailSettings> smtp, IOptions<EmailOutboxSettings> outbox) =>
-        NewOrdersRequested && EmailOutboxSettings.CanProcess(outbox.Value, smtp.Value);
+    internal bool CanDeliver(IOptions<EmailSettings> smtp, IOptions<EmailOutboxSettings> outbox) =>
+        DeliveryRequested && EmailOutboxSettings.CanProcess(outbox.Value, smtp.Value);
 
     internal IEnumerable<string> GetDistinctRecipients() =>
         (Recipients ?? []).Select(address => address!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase);

@@ -43,6 +43,8 @@ internal sealed class NexoraWebApplicationFactory(
             _configuration["PasswordChangeNotifications:Enabled"] = email.PasswordChangeNotificationsEnabled.ToString();
             _configuration["StaffNotifications:Enabled"] = email.StaffNotificationsEnabled.ToString();
             _configuration["StaffNotifications:NewOrderEnabled"] = email.StaffNewOrderEnabled.ToString();
+            _configuration["StaffNotifications:LowStockEnabled"] = email.StaffLowStockEnabled.ToString();
+            _configuration["StaffNotifications:OutOfStockEnabled"] = email.StaffOutOfStockEnabled.ToString();
             if (email.StaffRecipients is { } recipients)
             {
                 for (var index = 0; index < recipients.Count; index++)
@@ -108,4 +110,5 @@ internal sealed class NexoraWebApplicationFactory(
 
 internal sealed record NotificationEmailHostOptions(IEmailService Sender, bool OrderNotificationsEnabled = true,
     bool SmtpEnabled = true, bool OutboxEnabled = true, bool PasswordChangeNotificationsEnabled = false,
-    bool StaffNotificationsEnabled = false, bool StaffNewOrderEnabled = false, IReadOnlyList<string>? StaffRecipients = null);
+    bool StaffNotificationsEnabled = false, bool StaffNewOrderEnabled = false, IReadOnlyList<string>? StaffRecipients = null,
+    bool StaffLowStockEnabled = false, bool StaffOutOfStockEnabled = false);
