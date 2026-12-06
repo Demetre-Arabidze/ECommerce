@@ -7,6 +7,7 @@ using ECommerce.Infrastructure.Configuration;
 using ECommerce.Infrastructure.Checkout;
 using ECommerce.Infrastructure.Data;
 using ECommerce.Infrastructure.Data.Seeder;
+using ECommerce.Infrastructure.Email;
 using ECommerce.Infrastructure.Identity;
 using ECommerce.Infrastructure.Queries;
 using ECommerce.Infrastructure.Repositories;
@@ -90,6 +91,12 @@ builder.Services.AddAuthenticationRateLimits(authenticationSecurity);
 builder.Services.AddScoped<IAuthService, AuthService>();
 
 builder.Services.AddScoped<IUserService, UserService>();
+
+builder.Services.AddOptions<EmailSettings>()
+    .BindConfiguration(EmailSettings.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 

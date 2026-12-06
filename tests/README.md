@@ -270,6 +270,16 @@ $env:NEXORA_TEST_SQL = 'LocalDB'
 dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter '(FullyQualifiedName~CatalogIntegrityTests&FullyQualifiedName~Category)|FullyQualifiedName~CategoryImageUrl' -- xUnit.DiagnosticMessages=true
 ```
 
+## Phase 10.1A email service
+
+`EmailTests` runs in the standard API test project outside the LocalDB collection. It uses in-memory options and a loopback SMTP sink on an ephemeral port. The cases verify conditional startup options, MIME content, SMTP rejection, strict STARTTLS, timeouts, and cancellation. No Mailpit container or provider credentials are required by the suite.
+
+```powershell
+dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~EmailTests'
+```
+
+The standalone Mailpit verifier is opt-in and is separate from CI. [Manual email smoke test](../docs/email-service.md#local-mailpit-smoke-test)
+
 ## GitHub Actions CI
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs Nexora CI on pushes to `main`, development branches such as `develop` or `development/**`, and `feature/**` including `feature/angular-frontend`. It also runs for pull requests targeting `main` and manual dispatches. For same-repository branches with an open pull request to `main`, the routing job lets the pull request run perform the checks. If the lookup fails, the push runs the checks. Obsolete runs are cancelled for the same branch or pull request.
