@@ -239,6 +239,8 @@ sealed class TransactionFixture : IUnitOfWork
     public int Committed { get; private set; }
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(++Saves);
     public Task ExecuteCheckoutAsync(int userId, Func<Task> operation) => ExecuteInTransactionAsync(operation);
+    public Task ExecuteCartMutationAsync(int userId, Func<Task> operation) => ExecuteInTransactionAsync(operation);
+    public Task ExecuteWishlistMutationAsync(int userId, Func<Task> operation) => ExecuteInTransactionAsync(operation);
     public async Task ExecuteInTransactionAsync(Func<Task> operation)
     {
         Started++;

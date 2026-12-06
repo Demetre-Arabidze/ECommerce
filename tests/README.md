@@ -100,7 +100,7 @@ The collection runs test cases serially. Each race uses two independent HTTP req
 
 | Audit finding | Local observation |
 | --- | --- |
-| COR-02 | Concurrent first-cart creation and same-product line insertion returned HTTP 200/500 with SQL unique-index error 2601. Two increments of 2 and 3 on an existing quantity of 1 both returned HTTP 200, while the committed quantity reflected only one increment. First-wishlist creation and duplicate addition also returned 200/500 with error 2601. Distinct products added to existing carts and wishlists both persisted, and a sequential duplicate wishlist addition returned 409. |
+| COR-02 | Before Phase 9.7.7A, concurrent creation and same-product inserts could return HTTP 500 with SQL error 2601, and two successful cart increments could leave only one increment persisted. The five affected cases now pass in the standard suite. Concurrent duplicate wishlist additions return one success and one HTTP 409. |
 | COR-03 | Before Phase 9.7.6 the competing checkout returned 201/500. The final-unit checkout case now expects 201/409 and runs in the standard suite. Stock-out, cancellation, first-address creation and switching the default still have explicit regressions for SQL deadlocks. |
 | COR-04 | A 151-character product name and a 501-character image URL returned 500 with SQL truncation error 2628. A null description returned 500 with SQL error 515. None of those three requests persisted a row. A price of 19.995 returned 201 and was stored as 20.00. The 150-character name, 500-character URL, and maximum product DTO price of 999,999,999.99 were accepted and stored exactly. A price one cent higher returned 400. |
 | COR-05 | Deleting a category referenced only by a discount returned 500 with the application error envelope and SQL foreign-key error 547. The category and discount both remained. |
@@ -119,7 +119,7 @@ dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualif
 ### Remaining stabilization and later coverage
 
 - The bounded login probe did not reproduce the prior intermittent HTTP 500. Its original cause remains unconfirmed. The existing host applies all migrations and verifies the three Identity roles before issuing requests. The probe uses the initialized host, so it does not rule out startup-related or environment-specific failures.
-- Prioritize concurrent cart and wishlist writes, remaining expected SQL contention, and catalog invariants next, followed by the validation, discount-reference, and cart numeric contracts. Define consistent quantity and money bounds at request, aggregate, and storage boundaries so a write cannot succeed and subsequently make its resource unreadable.
+- Prioritize remaining expected SQL contention and catalog invariants next, followed by the validation, discount-reference, and cart numeric contracts. Define consistent quantity and money bounds at request, aggregate, and storage boundaries so a write cannot succeed and subsequently make its resource unreadable.
 - While the cart total count is an `int`, enforce the lower of the chosen business cap and `int.MaxValue` on the aggregate before a write. Use a wider intermediate when adding quantities. Keep line quantities within available stock. Enforce two fractional digits at API boundaries and align accepted prices and totals with the product DTO cap and the `decimal(18,2)` order columns.
 - The two-request races cover specific SQL interleavings. Mixed adjustment and checkout loads, wider contention, and concurrency on other SQL Server configurations remain unmeasured. Keep broader role matrices, scheduled discount edges, staff catalog query counts, delivered-order review eligibility, duplicate review races, moderation aggregate checks, and browser coverage for later work.
 
@@ -154,6 +154,17 @@ dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQua
 ```
 
 See the [checkout reliability guide](../docs/checkout-reliability.md) for the API and migration.
+
+## Phase 9.7.7A cart and wishlist concurrency
+
+The focused suite exercises first-cart and first-wishlist creation, overlapping same-product writes, existing quantity increments, and distinct additions. It synchronizes requests before they acquire their SQL lock. A cart-versus-checkout case checks both serialization outcomes and verifies that replay preserves the newly populated cart.
+
+All cart writes share checkout's customer-scoped transaction-owned SQL lock. Wishlist writes use a separate customer-scoped lock. A five-second lock wait can return HTTP 409. These locks coordinate application writes in the same database. They do not reserve stock or replace the existing unique indexes.
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~ShoppingContentionTests|FullyQualifiedName~Checkout|FullyQualifiedName~OrderRollbackTests|FullyQualifiedName~AnotherCustomerCannotUpdateOrDeleteAnItemFromOwnersCart' -- xUnit.DiagnosticMessages=true
+```
 
 ## GitHub Actions CI
 

@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using ECommerce.Api.IntegrationTests.Infrastructure;
 using ECommerce.Application.DTOs.Cart;
-using ECommerce.Domain.Entities;
+using ECommerce.Application.DTOs.Orders;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Api.IntegrationTests;
@@ -10,10 +10,65 @@ namespace ECommerce.Api.IntegrationTests;
 [Collection(ApiCollection.Name)]
 public sealed class ShoppingContentionTests(ApiFixture fixture)
 {
+    [Fact]
+    public async Task CartAdditionAndCheckoutSerializeAndReplayPreservesTheCart()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var staff = await fixture.SignInAsync("StoreManager");
+        var original = await staff.StockedProductAsync("Reviewed product");
+        var added = await staff.StockedProductAsync("Concurrent addition");
+        var session = await fixture.RegisterCustomerAsync();
+        using var checkout = session.OpenClient();
+        using var cart = session.OpenClient();
+        var address = await checkout.CreateAddressAsync();
+        var before = await cart.AddCartItemAsync(original.Id);
+        var request = await checkout.PrepareOrderAsync(address.Id, before.TotalPrice);
+        OrderDto? order = null;
+        var outcome = await fixture.AtShoppingLockAsync(async token =>
+        {
+            var response = await checkout.PostAsJsonAsync("/api/orders", request, token);
+            if (response.StatusCode == HttpStatusCode.Created)
+                order = await response.ReadAsync<OrderDto>(HttpStatusCode.Created);
+            else
+                await response.ExpectCheckoutConflictAsync("checkout_confirmation_required");
+            return response;
+        }, token => cart.PostAsJsonAsync("/api/cart/items", new AddCartItemDto
+        {
+            ProductId = added.Id, Quantity = 2
+        }, token));
+        Assert.Equal(HttpStatusCode.OK, outcome.Second);
+
+        await using var db = fixture.OpenVerificationContext();
+        var saved = await db.CartItems.AsNoTracking().Where(row => row.CartId == before.Id).ToListAsync(ct);
+        Assert.Equal(2, Assert.Single(saved, row => row.ProductId == added.Id).Quantity);
+        if (order is null)
+        {
+            Assert.Equal(HttpStatusCode.Conflict, outcome.First);
+            Assert.Equal(1, Assert.Single(saved, row => row.ProductId == original.Id).Quantity);
+            Assert.False(await db.Orders.AnyAsync(row => row.UserId == session.Id, ct));
+            request = TestData.OrderRequest(await checkout.PreviewAsync(address.Id));
+            order = await checkout.PostAsync<OrderDto>("/api/orders", request, HttpStatusCode.Created);
+            Assert.Equal(new[] { original.Id, added.Id }, order.Items.Select(row => row.ProductId).Order());
+            await cart.AddCartItemAsync(added.Id, 2);
+        }
+        else
+        {
+            Assert.Equal(original.Id, Assert.Single(order.Items).ProductId);
+            Assert.Single(saved);
+        }
+
+        var replay = await checkout.PostAsync<OrderDto>("/api/orders", request, HttpStatusCode.Created);
+        Assert.Equal(order.Id, replay.Id);
+        Assert.Single(await db.Orders.AsNoTracking().Where(row => row.UserId == session.Id).ToListAsync(ct));
+        var remaining = Assert.Single(await db.CartItems.AsNoTracking()
+            .Where(row => row.CartId == before.Id).ToListAsync(ct));
+        Assert.Equal((added.Id, 2), (remaining.ProductId, remaining.Quantity));
+    }
+
     [Theory]
-    [InlineData("FirstCart", Explicit = true)]
-    [InlineData("SameNewLine", Explicit = true)]
-    [InlineData("ExistingQuantity", Explicit = true)]
+    [InlineData("FirstCart")]
+    [InlineData("SameNewLine")]
+    [InlineData("ExistingQuantity")]
     [InlineData("DistinctLines")]
     public async Task Cor02_CartWritesPreserveEveryAcceptedIncrement(string scenario)
     {
@@ -34,7 +89,7 @@ public sealed class ShoppingContentionTests(ApiFixture fixture)
         var secondProduct = scenario is "FirstCart" or "DistinctLines" ? other.Id : target.Id;
         var left = new AddCartItemDto { ProductId = target.Id, Quantity = 2 };
         var right = new AddCartItemDto { ProductId = secondProduct, Quantity = 3 };
-        var outcome = await fixture.AtSaveAsync<Cart>(
+        var outcome = await fixture.AtShoppingLockAsync(
             token => first.PostAsJsonAsync("/api/cart/items", left, token),
             token => second.PostAsJsonAsync("/api/cart/items", right, token));
 
@@ -59,13 +114,12 @@ public sealed class ShoppingContentionTests(ApiFixture fixture)
         }
         Assert.Equal(accepted.GroupBy(row => row.ProductId).Select(group => (group.Key, group.Sum(row => row.Quantity))).Order(),
             cart.Items.Select(row => (row.ProductId, row.Quantity)).Order());
-        Assert.Contains(HttpStatusCode.OK, outcome.Codes);
-        Assert.All(outcome.Codes, status => Assert.Contains(status, new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }));
+        Assert.All(outcome.Codes, status => Assert.Equal(HttpStatusCode.OK, status));
     }
 
     [Theory]
-    [InlineData("FirstWishlist", Explicit = true)]
-    [InlineData("DuplicateProduct", Explicit = true)]
+    [InlineData("FirstWishlist")]
+    [InlineData("DuplicateProduct")]
     [InlineData("DistinctProducts")]
     public async Task Cor02_WishlistWritesPreserveDistinctMembershipAndRejectDuplicates(string scenario)
     {
@@ -85,7 +139,7 @@ public sealed class ShoppingContentionTests(ApiFixture fixture)
         }
 
         var rightProduct = scenario == "DuplicateProduct" ? target.Id : other.Id;
-        var outcome = await fixture.AtSaveAsync<WishlistItem>(
+        var outcome = await fixture.AtShoppingLockAsync(
             token => first.PostAsync($"/api/wishlist/{target.Id}", null, token),
             token => second.PostAsync($"/api/wishlist/{rightProduct}", null, token));
 
@@ -118,8 +172,7 @@ public sealed class ShoppingContentionTests(ApiFixture fixture)
         }
         else
         {
-            Assert.Contains(HttpStatusCode.OK, outcome.Codes);
-            Assert.All(outcome.Codes, status => Assert.Contains(status, new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }));
+            Assert.All(outcome.Codes, status => Assert.Equal(HttpStatusCode.OK, status));
         }
     }
 }

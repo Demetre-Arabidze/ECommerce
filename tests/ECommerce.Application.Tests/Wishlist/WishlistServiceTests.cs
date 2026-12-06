@@ -24,7 +24,12 @@ public sealed class WishlistServiceTests
     private readonly IPricingService _pricing = Substitute.For<IPricingService>();
     private readonly WishlistService _service;
 
-    public WishlistServiceTests() => _service = new WishlistService(_wishlists, _products, _items, _unitOfWork, CreateMapper(), _pricing);
+    public WishlistServiceTests()
+    {
+        _unitOfWork.ExecuteWishlistMutationAsync(Arg.Any<int>(), Arg.Any<Func<Task>>())
+            .Returns(call => call.Arg<Func<Task>>()());
+        _service = new WishlistService(_wishlists, _products, _items, _unitOfWork, CreateMapper(), _pricing);
+    }
 
     [Theory]
     [InlineData(false)]

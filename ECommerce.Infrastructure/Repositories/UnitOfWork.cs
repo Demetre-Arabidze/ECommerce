@@ -1,4 +1,4 @@
-﻿using ECommerce.Application.Contracts.Repositories;
+using ECommerce.Application.Contracts.Repositories;
 using ECommerce.Infrastructure.Data;
 using ECommerce.Application.Exceptions;
 using Microsoft.Data.SqlClient;
@@ -31,21 +31,15 @@ namespace ECommerce.Infrastructure.Repositories
             await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             try
             {
-                // Different keys can still compete for the same customer's cart.
-                var resource = $"NexoraCheckout:{userId}";
-                var status = new SqlParameter("@checkoutLockResult", SqlDbType.Int) { Direction = ParameterDirection.Output };
-                await _context.Database.ExecuteSqlInterpolatedAsync($"""
-                    EXEC {status} = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
-                        @LockOwner = 'Transaction', @LockTimeout = 5000
-                    """);
-                if (status.Value is -1 or -3)
+                var status = await AcquireCustomerLockAsync(CartResource(userId));
+                if (status is -1 or -3)
                 {
                     await transaction.RollbackAsync();
-                    _logger.LogWarning("Checkout lock was unavailable (SQL lock result {Result}).", status.Value);
+                    _logger.LogWarning("Checkout lock was unavailable (SQL lock result {Result}).", status);
                     throw new CheckoutConflictException(CheckoutConflictException.InProgress,
                         "Another checkout is in progress. Retry this purchase shortly.");
                 }
-                if (status.Value is not int result || result < 0)
+                if (status < 0)
                 {
                     throw new InvalidOperationException("The checkout lock could not be acquired.");
                 }
@@ -61,6 +55,40 @@ namespace ECommerce.Infrastructure.Repositories
             }
 
             await transaction.CommitAsync();
+        }
+
+        public Task ExecuteCartMutationAsync(int userId, Func<Task> operation) =>
+            ExecuteShoppingMutationAsync(CartResource(userId), "The cart is busy. Try again shortly.", operation);
+
+        public Task ExecuteWishlistMutationAsync(int userId, Func<Task> operation) =>
+            ExecuteShoppingMutationAsync($"NexoraWishlist:{userId}", "The wishlist is busy. Try again shortly.", operation);
+
+        // Preserve the existing resource so checkout and cart writes serialize across API instances.
+        private static string CartResource(int userId) => $"NexoraCheckout:{userId}";
+
+        private async Task ExecuteShoppingMutationAsync(string resource, string busyMessage, Func<Task> operation)
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+            var status = await AcquireCustomerLockAsync(resource);
+            if (status is -1 or -3)
+                throw new ConflictException(busyMessage);
+            if (status < 0)
+                throw new InvalidOperationException("The shopping mutation lock could not be acquired.");
+
+            await operation();
+            await transaction.CommitAsync();
+        }
+
+        private async Task<int> AcquireCustomerLockAsync(string resource)
+        {
+            var status = new SqlParameter("@shoppingLockResult", SqlDbType.Int) { Direction = ParameterDirection.Output };
+            await _context.Database.ExecuteSqlInterpolatedAsync($"""
+                EXEC {status} = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
+                    @LockOwner = 'Transaction', @LockTimeout = 5000
+                """);
+            return status.Value is int result
+                ? result
+                : throw new InvalidOperationException("SQL Server returned no customer lock result.");
         }
 
         private static bool IsDeadlockVictim(Exception exception)

@@ -73,65 +73,68 @@ namespace ECommerce.Application.Services
         {
             ValidateQuantity(request.Quantity);
 
-            var product = await _productRepository
-                .GetReadOnlyByIdAsync(request.ProductId);
-
-            if (product == null ||
-                product.Status != ProductStatus.Active)
+            await _unitOfWork.ExecuteCartMutationAsync(userId, async () =>
             {
-                throw new NotFoundException(
-                    "Product not found.");
-            }
+                var product = await _productRepository
+                    .GetReadOnlyByIdAsync(request.ProductId);
 
-            var cart = await _cartRepository
-                .GetByUserIdAsync(userId);
-
-            bool isNewCart = cart == null;
-
-            if (cart == null)
-            {
-                cart = new Cart
+                if (product == null ||
+                    product.Status != ProductStatus.Active)
                 {
-                    UserId = userId,
-                    CreatedAt = DateTime.UtcNow
-                };
-            }
+                    throw new NotFoundException(
+                        "Product not found.");
+                }
 
-            var existingItem = cart.Items
-                .FirstOrDefault(i =>
-                    i.ProductId == request.ProductId);
+                var cart = await _cartRepository
+                    .GetByUserIdAsync(userId);
 
-            long newQuantity =
-                (long)(existingItem?.Quantity ?? 0)
-                + request.Quantity;
+                bool isNewCart = cart == null;
 
-            if (newQuantity > product.Stock)
-            {
-                throw new ConflictException(
-                    "Requested quantity exceeds available stock.");
-            }
-
-            if (existingItem != null)
-            {
-                existingItem.Quantity = (int)newQuantity;
-            }
-            else
-            {
-                cart.Items.Add(new CartItem
+                if (cart == null)
                 {
-                    ProductId = product.Id,
-                    Quantity = request.Quantity
-                });
-            }
+                    cart = new Cart
+                    {
+                        UserId = userId,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                }
 
-            cart.UpdatedAt = DateTime.UtcNow;
+                var existingItem = cart.Items
+                    .FirstOrDefault(i =>
+                        i.ProductId == request.ProductId);
 
-            if (isNewCart)
-            {
-                await _cartRepository.AddAsync(cart);
-            }
+                long newQuantity =
+                    (long)(existingItem?.Quantity ?? 0)
+                    + request.Quantity;
 
-            await _unitOfWork.SaveChangesAsync();
+                if (newQuantity > product.Stock)
+                {
+                    throw new ConflictException(
+                        "Requested quantity exceeds available stock.");
+                }
+
+                if (existingItem != null)
+                {
+                    existingItem.Quantity = (int)newQuantity;
+                }
+                else
+                {
+                    cart.Items.Add(new CartItem
+                    {
+                        ProductId = product.Id,
+                        Quantity = request.Quantity
+                    });
+                }
+
+                cart.UpdatedAt = DateTime.UtcNow;
+
+                if (isNewCart)
+                {
+                    await _cartRepository.AddAsync(cart);
+                }
+
+                await _unitOfWork.SaveChangesAsync();
+            });
 
             return await GetCartAsync(userId);
         }
@@ -144,34 +147,37 @@ namespace ECommerce.Application.Services
         {
             ValidateQuantity(request.Quantity);
 
-            var cart = await GetExistingCartAsync(userId);
-
-            var item = cart.Items
-                .FirstOrDefault(i => i.Id == itemId);
-
-            if (item == null)
+            await _unitOfWork.ExecuteCartMutationAsync(userId, async () =>
             {
-                throw new NotFoundException(
-                    "Cart item not found.");
-            }
+                var cart = await GetExistingCartAsync(userId);
 
-            if (item.Product.Status != ProductStatus.Active)
-            {
-                throw new ConflictException(
-                    "This product is no longer available.");
-            }
+                var item = cart.Items
+                    .FirstOrDefault(i => i.Id == itemId);
 
-            if (request.Quantity > item.Product.Stock)
-            {
-                throw new ConflictException(
-                    "Requested quantity exceeds available stock.");
-            }
+                if (item == null)
+                {
+                    throw new NotFoundException(
+                        "Cart item not found.");
+                }
 
-            item.Quantity = request.Quantity;
+                if (item.Product.Status != ProductStatus.Active)
+                {
+                    throw new ConflictException(
+                        "This product is no longer available.");
+                }
 
-            cart.UpdatedAt = DateTime.UtcNow;
+                if (request.Quantity > item.Product.Stock)
+                {
+                    throw new ConflictException(
+                        "Requested quantity exceeds available stock.");
+                }
 
-            await _unitOfWork.SaveChangesAsync();
+                item.Quantity = request.Quantity;
+
+                cart.UpdatedAt = DateTime.UtcNow;
+
+                await _unitOfWork.SaveChangesAsync();
+            });
 
             return await GetCartAsync(userId);
         }
@@ -180,45 +186,51 @@ namespace ECommerce.Application.Services
             int userId,
             int itemId)
         {
-            var cart = await GetExistingCartAsync(userId);
-
-            var item = cart.Items
-                .FirstOrDefault(i => i.Id == itemId);
-
-            if (item == null)
+            await _unitOfWork.ExecuteCartMutationAsync(userId, async () =>
             {
-                throw new NotFoundException(
-                    "Cart item not found.");
-            }
+                var cart = await GetExistingCartAsync(userId);
 
-            _cartItemRepository.Delete(item);
+                var item = cart.Items
+                    .FirstOrDefault(i => i.Id == itemId);
 
-            cart.Items.Remove(item);
+                if (item == null)
+                {
+                    throw new NotFoundException(
+                        "Cart item not found.");
+                }
 
-            cart.UpdatedAt = DateTime.UtcNow;
+                _cartItemRepository.Delete(item);
 
-            await _unitOfWork.SaveChangesAsync();
+                cart.Items.Remove(item);
+
+                cart.UpdatedAt = DateTime.UtcNow;
+
+                await _unitOfWork.SaveChangesAsync();
+            });
         }
 
         public async Task ClearCartAsync(int userId)
         {
-            var cart = await _cartRepository
-                .GetByUserIdAsync(userId);
-
-            if (cart == null || cart.Items.Count == 0)
+            await _unitOfWork.ExecuteCartMutationAsync(userId, async () =>
             {
-                return;
-            }
+                var cart = await _cartRepository
+                    .GetByUserIdAsync(userId);
 
-            foreach (var item in cart.Items.ToList())
-            {
-                _cartItemRepository.Delete(item);
-                cart.Items.Remove(item);
-            }
+                if (cart == null || cart.Items.Count == 0)
+                {
+                    return;
+                }
 
-            cart.UpdatedAt = DateTime.UtcNow;
+                foreach (var item in cart.Items.ToList())
+                {
+                    _cartItemRepository.Delete(item);
+                    cart.Items.Remove(item);
+                }
 
-            await _unitOfWork.SaveChangesAsync();
+                cart.UpdatedAt = DateTime.UtcNow;
+
+                await _unitOfWork.SaveChangesAsync();
+            });
         }
 
         private async Task<Cart> GetExistingCartAsync(int userId)

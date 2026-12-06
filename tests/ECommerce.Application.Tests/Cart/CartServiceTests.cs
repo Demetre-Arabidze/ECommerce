@@ -27,7 +27,12 @@ public sealed class CartServiceTests
     private readonly IPricingService _pricing = Substitute.For<IPricingService>();
     private readonly CartService _service;
 
-    public CartServiceTests() => _service = new CartService(_carts, _products, _items, _unitOfWork, CreateMapper(), _pricing);
+    public CartServiceTests()
+    {
+        _unitOfWork.ExecuteCartMutationAsync(Arg.Any<int>(), Arg.Any<Func<Task>>())
+            .Returns(call => call.Arg<Func<Task>>()());
+        _service = new CartService(_carts, _products, _items, _unitOfWork, CreateMapper(), _pricing);
+    }
 
     [Theory]
     [InlineData(false)]

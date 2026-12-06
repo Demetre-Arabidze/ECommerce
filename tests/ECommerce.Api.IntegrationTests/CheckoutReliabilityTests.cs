@@ -111,7 +111,7 @@ public sealed class CheckoutReliabilityTests(ApiFixture fixture)
             return response;
         }
 
-        var outcome = await fixture.AtCheckoutLockAsync(
+        var outcome = await fixture.AtShoppingLockAsync(
             ct => Submit(first, request, ct), ct => Submit(second, duplicate, ct));
         if (incompatible) outcome.ExpectOneAccepted(HttpStatusCode.Created, HttpStatusCode.Conflict);
         else Assert.All(outcome.Codes, status => Assert.Equal(HttpStatusCode.Created, status));

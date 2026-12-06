@@ -62,49 +62,52 @@ namespace ECommerce.Application.Services
             int userId,
             int productId)
         {
-            var product = await _productRepository
-                .GetReadOnlyByIdAsync(productId);
-
-            if (product == null ||
-                product.Status != ProductStatus.Active)
+            await _unitOfWork.ExecuteWishlistMutationAsync(userId, async () =>
             {
-                throw new NotFoundException(
-                    "Product not found.");
-            }
+                var product = await _productRepository
+                    .GetReadOnlyByIdAsync(productId);
 
-            var wishlist = await _wishlistRepository
-                .GetByUserIdAsync(userId);
-
-            bool isNewWishlist = wishlist == null;
-
-            if (wishlist == null)
-            {
-                wishlist = new Wishlist
+                if (product == null ||
+                    product.Status != ProductStatus.Active)
                 {
-                    UserId = userId,
-                    CreatedAt = DateTime.UtcNow
-                };
-            }
+                    throw new NotFoundException(
+                        "Product not found.");
+                }
 
-            if (wishlist.Items.Any(i =>
-                i.ProductId == productId))
-            {
-                throw new ConflictException(
-                    "Product is already in your wishlist.");
-            }
+                var wishlist = await _wishlistRepository
+                    .GetByUserIdAsync(userId);
 
-            wishlist.Items.Add(new WishlistItem
-            {
-                ProductId = productId,
-                AddedAt = DateTime.UtcNow
+                bool isNewWishlist = wishlist == null;
+
+                if (wishlist == null)
+                {
+                    wishlist = new Wishlist
+                    {
+                        UserId = userId,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                }
+
+                if (wishlist.Items.Any(i =>
+                    i.ProductId == productId))
+                {
+                    throw new ConflictException(
+                        "Product is already in your wishlist.");
+                }
+
+                wishlist.Items.Add(new WishlistItem
+                {
+                    ProductId = productId,
+                    AddedAt = DateTime.UtcNow
+                });
+
+                if (isNewWishlist)
+                {
+                    await _wishlistRepository.AddAsync(wishlist);
+                }
+
+                await _unitOfWork.SaveChangesAsync();
             });
-
-            if (isNewWishlist)
-            {
-                await _wishlistRepository.AddAsync(wishlist);
-            }
-
-            await _unitOfWork.SaveChangesAsync();
 
             return await GetWishlistAsync(userId);
         }
@@ -114,24 +117,27 @@ namespace ECommerce.Application.Services
             int userId,
             int productId)
         {
-            var wishlist = await _wishlistRepository
-                .GetByUserIdAsync(userId);
-
-            var item = wishlist?.Items
-                .FirstOrDefault(i =>
-                    i.ProductId == productId);
-
-            if (item == null)
+            await _unitOfWork.ExecuteWishlistMutationAsync(userId, async () =>
             {
-                throw new NotFoundException(
-                    "Product not found in your wishlist.");
-            }
+                var wishlist = await _wishlistRepository
+                    .GetByUserIdAsync(userId);
 
-            _wishlistItemRepository.Delete(item);
+                var item = wishlist?.Items
+                    .FirstOrDefault(i =>
+                        i.ProductId == productId);
 
-            wishlist!.Items.Remove(item);
+                if (item == null)
+                {
+                    throw new NotFoundException(
+                        "Product not found in your wishlist.");
+                }
 
-            await _unitOfWork.SaveChangesAsync();
+                _wishlistItemRepository.Delete(item);
+
+                wishlist!.Items.Remove(item);
+
+                await _unitOfWork.SaveChangesAsync();
+            });
         }
 
         // CHECK IF PRODUCT IS SAVED
@@ -146,22 +152,25 @@ namespace ECommerce.Application.Services
         // CLEAR WISHLIST
         public async Task ClearWishlistAsync(int userId)
         {
-            var wishlist = await _wishlistRepository
-                .GetByUserIdAsync(userId);
-
-            if (wishlist == null ||
-                wishlist.Items.Count == 0)
+            await _unitOfWork.ExecuteWishlistMutationAsync(userId, async () =>
             {
-                return;
-            }
+                var wishlist = await _wishlistRepository
+                    .GetByUserIdAsync(userId);
 
-            foreach (var item in wishlist.Items.ToList())
-            {
-                _wishlistItemRepository.Delete(item);
-                wishlist.Items.Remove(item);
-            }
+                if (wishlist == null ||
+                    wishlist.Items.Count == 0)
+                {
+                    return;
+                }
 
-            await _unitOfWork.SaveChangesAsync();
+                foreach (var item in wishlist.Items.ToList())
+                {
+                    _wishlistItemRepository.Delete(item);
+                    wishlist.Items.Remove(item);
+                }
+
+                await _unitOfWork.SaveChangesAsync();
+            });
         }
     }
 }

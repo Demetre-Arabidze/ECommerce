@@ -18,7 +18,7 @@ internal sealed class DatabaseProbes : SaveChangesInterceptor
     internal Func<StockWrite, Task>? BeforeStock { get; set; }
     internal Func<ApplicationDbContext, int, Task>? BeforeCustomerRole { get; set; }
     internal Func<ApplicationDbContext, CancellationToken, Task>? BeforeRegistrationLock { get; set; }
-    internal Func<ApplicationDbContext, CancellationToken, Task>? BeforeCheckoutLock { get; set; }
+    internal Func<ApplicationDbContext, CancellationToken, Task>? BeforeShoppingLock { get; set; }
     internal string? RegistrationEmail { get; set; }
 
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
@@ -42,8 +42,8 @@ internal sealed class ApplicationLockProbe(DatabaseProbes probes) : DbCommandInt
         if (eventData.Context is ApplicationDbContext db
             && command.CommandText.Contains("sys.sp_getapplock", StringComparison.Ordinal))
         {
-            var beforeLock = command.CommandText.Contains("@checkoutLockResult", StringComparison.Ordinal)
-                ? probes.BeforeCheckoutLock : probes.BeforeRegistrationLock;
+            var beforeLock = command.CommandText.Contains("@shoppingLockResult", StringComparison.Ordinal)
+                ? probes.BeforeShoppingLock : probes.BeforeRegistrationLock;
             if (beforeLock is not null) await beforeLock(db, cancellationToken);
         }
 
