@@ -26,11 +26,19 @@ public sealed class SmtpEmailService(IOptions<EmailSettings> options, ILogger<Sm
             throw new ArgumentException("An email subject on one line is required.", nameof(message));
         if (message.Body is null)
             throw new ArgumentException("An email body is required.", nameof(message));
+        if (message.PlainTextAlternative is not null && !message.IsHtml)
+            throw new ArgumentException("A plain-text alternative requires an HTML body.", nameof(message));
 
         using var email = new MimeMessage { Subject = message.Subject };
         email.From.Add(new MailboxAddress(_settings.SenderName ?? string.Empty, _settings.SenderAddress.Trim()));
         email.To.Add(recipient);
-        email.Body = new TextPart(message.IsHtml ? "html" : "plain") { Text = message.Body };
+        email.Body = message.PlainTextAlternative is { } plainText
+            ? new MultipartAlternative
+            {
+                new TextPart("plain") { Text = plainText },
+                new TextPart("html") { Text = message.Body }
+            }
+            : new TextPart(message.IsHtml ? "html" : "plain") { Text = message.Body };
 
         var security = _settings.TlsMode switch
         {

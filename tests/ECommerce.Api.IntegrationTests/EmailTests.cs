@@ -119,6 +119,53 @@ public sealed class EmailTests
     }
 
     [Fact]
+    public async Task SendsRenderedNotificationAsOneMultipartAlternativeMessage()
+    {
+        using var listener = Listen();
+        using var deadline = TestDeadline();
+        var exchange = ReceiveAsync(listener, deadline.Token);
+        var renderer = new NexoraEmailTemplateRenderer(Options.Create(new EmailTemplateSettings
+        {
+            ApplicationBaseUrl = "https://shop.example.test/"
+        }));
+        var rendered = renderer.RenderNotification(new NotificationEmailTemplateData(
+            "Nexora preview", "Hello!", "Preview notification", Action: new EmailTemplateAction("Products", "/products")));
+
+        await Service(listener).SendAsync(new EmailMessageDto(Recipient, rendered.Subject, rendered.HtmlBody, IsHtml: true)
+        {
+            PlainTextAlternative = rendered.PlainTextBody
+        }, deadline.Token);
+
+        using var message = await exchange;
+        Assert.NotNull(message);
+        Assert.Equal(rendered.Subject, message.Subject);
+        Assert.Equal(Recipient, Assert.Single(message.To.Mailboxes).Address);
+        var alternatives = Assert.IsType<MultipartAlternative>(message.Body);
+        Assert.Collection(alternatives,
+            part => AssertBodyPart(part, "text/plain", rendered.PlainTextBody),
+            part => AssertBodyPart(part, "text/html", rendered.HtmlBody));
+    }
+
+    [Fact]
+    public async Task PlainTextMessageWithAnAlternativeIsRejectedBeforeOpeningAConnection()
+    {
+        using var listener = Listen();
+        var message = new EmailMessageDto(Recipient, "Preview", "Plain body") { PlainTextAlternative = "Second plain body" };
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => Service(listener).SendAsync(message, TestContext.Current.CancellationToken));
+
+        Assert.False(listener.Pending());
+    }
+
+    private static void AssertBodyPart(MimeEntity entity, string mimeType, string expected)
+    {
+        var part = Assert.IsType<TextPart>(entity);
+        Assert.Equal(mimeType, part.ContentType.MimeType);
+        Assert.Equal(expected.ReplaceLineEndings("\n"), part.Text.ReplaceLineEndings("\n").TrimEnd('\n'));
+    }
+
+    [Fact]
     public async Task ServerRejectionKeepsResponseDetailsOutOfTheErrorAndLogs()
     {
         using var listener = Listen();

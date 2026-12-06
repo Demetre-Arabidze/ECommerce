@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 if (args is not ["--send-to-mailpit"])
 {
-    Console.Error.WriteLine("Use --send-to-mailpit to send two synthetic emails to 127.0.0.1:1025.");
+    Console.Error.WriteLine("Use --send-to-mailpit to send one branded preview to 127.0.0.1:1025.");
     return 2;
 }
 
@@ -17,19 +17,32 @@ IEmailService email = new SmtpEmailService(Options.Create(new EmailSettings
     Enabled = true,
     Host = "127.0.0.1",
     Port = 1025,
+    SenderName = "Nexora",
     SenderAddress = "nexora@example.test",
     TlsMode = EmailTlsMode.None,
     ConnectionTimeoutSeconds = 5,
     OperationTimeoutSeconds = 5
 }), NullLogger<SmtpEmailService>.Instance);
 
+IEmailTemplateRenderer templates = new NexoraEmailTemplateRenderer(Options.Create(new EmailTemplateSettings
+{
+    ApplicationBaseUrl = "http://localhost:4200/"
+}));
+var preview = templates.RenderNotification(new NotificationEmailTemplateData(
+    "Nexora notification preview",
+    "Hello, demo shopper!",
+    "This sample shows how a Nexora notification looks in HTML and plain text.",
+    [new EmailTemplateDetail("Environment", "Local preview"), new EmailTemplateDetail("Reference", "DEMO-001")],
+    new EmailTemplateAction("Browse products", "/products")));
+
 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
 try
 {
-    const string recipient = "recipient@example.test";
-    await email.SendAsync(new EmailMessageDto(recipient, "Nexora plain-text smoke test", "Plain-text SMTP test."), deadline.Token);
-    await email.SendAsync(new EmailMessageDto(recipient, "Nexora HTML smoke test", "<p>HTML SMTP test.</p>", IsHtml: true), deadline.Token);
-    Console.WriteLine("The local SMTP server accepted both messages. Open http://127.0.0.1:8025 to inspect Mailpit.");
+    await email.SendAsync(new EmailMessageDto("recipient@example.test", preview.Subject, preview.HtmlBody, IsHtml: true)
+    {
+        PlainTextAlternative = preview.PlainTextBody
+    }, deadline.Token);
+    Console.WriteLine("The local SMTP server accepted the preview. Open http://127.0.0.1:8025 to inspect it in Mailpit.");
     return 0;
 }
 catch (Exception error) when (error is EmailDeliveryException or TimeoutException)

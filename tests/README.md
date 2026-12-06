@@ -270,15 +270,15 @@ $env:NEXORA_TEST_SQL = 'LocalDB'
 dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter '(FullyQualifiedName~CatalogIntegrityTests&FullyQualifiedName~Category)|FullyQualifiedName~CategoryImageUrl' -- xUnit.DiagnosticMessages=true
 ```
 
-## Phase 10.1A email service
+## Phases 10.1A and 10.1B email service and templates
 
-`EmailTests` runs in the standard API test project outside the LocalDB collection. It uses in-memory options and a loopback SMTP sink on an ephemeral port. The cases verify conditional startup options, MIME content, SMTP rejection, strict STARTTLS, timeouts, and cancellation. No Mailpit container or provider credentials are required by the suite.
+`EmailTests` and `EmailTemplateTests` run in the standard API test project outside the LocalDB collection. The SMTP cases use in-memory options and a loopback sink on an ephemeral port. They verify configuration, single-part and multipart MIME content, SMTP rejection, strict STARTTLS, timeouts, and cancellation. The template cases verify HTML and plain-text rendering, escaping, optional sections, and safe application links. These tests need no database, Mailpit container, or provider credentials.
 
 ```powershell
-dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~EmailTests'
+dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~EmailTests|FullyQualifiedName~EmailTemplateTests'
 ```
 
-The standalone Mailpit verifier is opt-in and is separate from CI. [Manual email smoke test](../docs/email-service.md#local-mailpit-smoke-test)
+The existing API integration job runs both email classes and includes their results in `api-integration-results`. The standalone Mailpit verifier is opt-in and sends one branded multipart preview to a local sink. [Manual email smoke test](../docs/email-service.md#local-mailpit-smoke-test)
 
 ## GitHub Actions CI
 

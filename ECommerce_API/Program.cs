@@ -97,6 +97,11 @@ builder.Services.AddOptions<EmailSettings>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 builder.Services.AddScoped<IEmailService, SmtpEmailService>();
+builder.Services.AddOptions<EmailTemplateSettings>()
+    .BindConfiguration(EmailTemplateSettings.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddSingleton<IEmailTemplateRenderer, NexoraEmailTemplateRenderer>();
 
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 
