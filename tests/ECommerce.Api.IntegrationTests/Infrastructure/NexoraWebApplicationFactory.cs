@@ -41,6 +41,13 @@ internal sealed class NexoraWebApplicationFactory(
         {
             _configuration["OrderNotifications:Enabled"] = email.OrderNotificationsEnabled.ToString();
             _configuration["PasswordChangeNotifications:Enabled"] = email.PasswordChangeNotificationsEnabled.ToString();
+            _configuration["StaffNotifications:Enabled"] = email.StaffNotificationsEnabled.ToString();
+            _configuration["StaffNotifications:NewOrderEnabled"] = email.StaffNewOrderEnabled.ToString();
+            if (email.StaffRecipients is { } recipients)
+            {
+                for (var index = 0; index < recipients.Count; index++)
+                    _configuration[$"StaffNotifications:Recipients:{index}"] = recipients[index];
+            }
             _configuration["Email:Enabled"] = email.SmtpEnabled.ToString();
             _configuration["Email:Host"] = "127.0.0.1";
             _configuration["Email:Port"] = "1025";
@@ -100,4 +107,5 @@ internal sealed class NexoraWebApplicationFactory(
 }
 
 internal sealed record NotificationEmailHostOptions(IEmailService Sender, bool OrderNotificationsEnabled = true,
-    bool SmtpEnabled = true, bool OutboxEnabled = true, bool PasswordChangeNotificationsEnabled = false);
+    bool SmtpEnabled = true, bool OutboxEnabled = true, bool PasswordChangeNotificationsEnabled = false,
+    bool StaffNotificationsEnabled = false, bool StaffNewOrderEnabled = false, IReadOnlyList<string>? StaffRecipients = null);

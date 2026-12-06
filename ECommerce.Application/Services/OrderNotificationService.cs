@@ -6,11 +6,16 @@ using ECommerce.Domain.Enums;
 
 namespace ECommerce.Application.Services;
 
-public sealed class OrderNotificationService(IOrderEmailRecipientLookup recipients, IEmailTemplateRenderer templates, IEmailOutbox outbox)
+public sealed class OrderNotificationService(IOrderEmailRecipientLookup recipients, IEmailTemplateRenderer templates,
+    IEmailOutbox outbox, IStaffOrderNotificationService staffNotifications)
     : IOrderNotificationService
 {
-    public Task StagePlacedAsync(Order order) => StageAsync(order, "placed", "Pending confirmation",
-        "We received your order. Here is a summary of your purchase.", includePurchase: true);
+    public async Task StagePlacedAsync(Order order)
+    {
+        await StageAsync(order, "placed", "Pending confirmation",
+            "We received your order. Here is a summary of your purchase.", includePurchase: true);
+        staffNotifications.StagePlaced(order);
+    }
 
     public Task StageStatusChangeAsync(Order order) => order.Status switch
     {

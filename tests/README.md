@@ -326,6 +326,21 @@ try {
 
 Expect eleven migrations and successful cleanup. The standard integration CI job runs these cases with synthetic accounts and a fake sender. [Manual password email check](../docs/email-service.md#manual-password-email-check)
 
+## Phase 10.1D3A staff new-order email
+
+`StaffNotificationSettingsTests` checks startup defaults, recipient validation, and the storefront URL requirement. `StaffOrderNotificationTests` runs checkout against disposable LocalDB with a fake sender. It verifies independent staff and customer eligibility, normalized recipient deduplication, distinct outbox keys, the staff message, idempotent and concurrent replay, rollback after outbox writes, and delivery failure after checkout commits. The existing CI jobs discover these tests automatically.
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+try {
+    dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~StaffNotificationSettingsTests|FullyQualifiedName~StaffOrderNotificationTests' -- xUnit.DiagnosticMessages=true
+} finally {
+    Remove-Item Env:NEXORA_TEST_SQL
+}
+```
+
+Expect eleven migrations and successful cleanup. The optional Mailpit walkthrough covers the staff link and MIME alternatives through synthetic checkout. [Manual staff new-order check](../docs/email-service.md#manual-staff-new-order-check)
+
 ## GitHub Actions CI
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs Nexora CI on pushes to `main`, development branches such as `develop` or `development/**`, and `feature/**` including `feature/angular-frontend`. It also runs for pull requests targeting `main` and manual dispatches. For same-repository branches with an open pull request to `main`, the routing job lets the pull request run perform the checks. If the lookup fails, the push runs the checks. Obsolete runs are cancelled for the same branch or pull request.

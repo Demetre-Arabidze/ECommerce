@@ -180,3 +180,27 @@ The email links to `/account/security` and explains what to do about an unexpect
 2. Sign in as the confirmed `nexora.customer@example.test` account and open `http://localhost:4200/account/security`. Try an incorrect current password. The page should show a validation error, keep the session active, and leave the Mailpit inbox unchanged.
 3. Submit a valid password change. Sign in again with the new password. In Mailpit, check for one **Your Nexora password changed** message addressed to the synthetic account. Confirm both views show the security guidance, neither includes credentials, and **Manage account security** opens the account page. [Local inbox](http://127.0.0.1:8025)
 4. Change the password again after signing in. Expect one more notification. Use the disposable database and Mailpit cleanup from the order walkthrough.
+
+## Staff new-order notifications
+
+`StaffNotifications__Enabled` is the master switch. `StaffNotifications__NewOrderEnabled` enables this notification type independently. Both default to `false`. Provide explicit mailbox addresses using indexed keys such as `StaffNotifications__Recipients__0` and `StaffNotifications__Recipients__1`, or a `Recipients` array in the `StaffNotifications` configuration section.
+
+Startup validates configured addresses even when staff delivery is disabled. Use bare email addresses without display names. Whitespace at the edges is trimmed, and duplicate addresses are matched case-insensitively. The first trimmed spelling is used for delivery. Enabling both staff switches requires at least one recipient. Staging also requires `Email__Enabled=true`, `EmailOutbox__Enabled=true`, the outbox key, and a valid `EmailTemplates__ApplicationBaseUrl`.
+
+A newly placed order queues a separate branded HTML/plain-text email for each distinct recipient in the checkout transaction. Each message contains the order number, total quantity across order lines, GEL total, order status, payment method, and payment status. The `/staff/orders/{id}` link requires an authorized staff session. Customer contact and shipping details are omitted. A stable key combines the order event with a digest of the recipient address. Checkout replay skips enqueueing, and events skipped while disabled are never backfilled. Customer email settings and mailbox confirmation do not affect staff eligibility. The worker handles SMTP delivery and retries after checkout commits.
+
+### Manual staff new-order check
+
+1. Use the loopback Mailpit and disposable LocalDB setup from [order email acceptance](#manual-order-email-acceptance-with-mailpit), including the synthetic staff and customer accounts. Before launching the API, set these additional environment variables in the same dedicated terminal. Leave the first customer's email unconfirmed by skipping the customer confirmation SQL in that walkthrough.
+
+   ```powershell
+   $env:StaffNotifications__Enabled = 'true'
+   $env:StaffNotifications__NewOrderEnabled = 'true'
+   $env:StaffNotifications__Recipients__0 = 'ops@example.test'
+   $env:StaffNotifications__Recipients__1 = 'dispatch@example.test'
+   $env:StaffNotifications__Recipients__2 = ' OPS@example.test '
+   ```
+
+2. Place a Cash on Delivery order from the synthetic customer account. In Mailpit, expect exactly two **New order #N** messages, one to `ops@example.test` and one to `dispatch@example.test`. The unconfirmed customer receives no placement email. In both staff message formats, compare the item count, GEL total, and order and payment statuses against the staff order view. The staff messages omit the shipping address and customer email. [Local inbox](http://127.0.0.1:8025)
+3. Open **View order in staff dashboard** in the synthetic staff session. Verify that the link opens `http://localhost:4200/staff/orders/N` and that a customer-only session is denied access. Replay the successful checkout request in the same synthetic session using the Network procedure in the order walkthrough. Expect the same order number and no extra staff messages.
+4. Stop the API and set `$env:StaffNotifications__NewOrderEnabled = 'false'`, then restart it with the same disposable database. Place a second order and confirm it succeeds with no staff email. Use the disposable database and Mailpit cleanup from the order walkthrough.

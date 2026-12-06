@@ -13,6 +13,7 @@ public sealed class OrderNotificationTests
     private readonly IOrderEmailRecipientLookup _recipients = Substitute.For<IOrderEmailRecipientLookup>();
     private readonly IEmailTemplateRenderer _templates = Substitute.For<IEmailTemplateRenderer>();
     private readonly IEmailOutbox _outbox = Substitute.For<IEmailOutbox>();
+    private readonly IStaffOrderNotificationService _staff = Substitute.For<IStaffOrderNotificationService>();
     private readonly OrderNotificationService _service;
 
     public OrderNotificationTests()
@@ -20,7 +21,7 @@ public sealed class OrderNotificationTests
         _recipients.FindEligibleAddressAsync(Customer).Returns(CustomerEmail);
         _templates.RenderNotification(Arg.Any<NotificationEmailTemplateData>()).Returns(call =>
             new RenderedEmailTemplate(call.Arg<NotificationEmailTemplateData>().Title, "Rendered text", "<p>Rendered HTML</p>"));
-        _service = new(_recipients, _templates, _outbox);
+        _service = new(_recipients, _templates, _outbox, _staff);
     }
 
     [Fact]
@@ -52,6 +53,7 @@ public sealed class OrderNotificationTests
         {
             PlainTextAlternative = "Rendered text"
         });
+        _staff.Received(1).StagePlaced(order);
     }
 
     [Theory]
@@ -68,6 +70,7 @@ public sealed class OrderNotificationTests
         Assert.Equal(new EmailTemplateAction("View your order", $"/orders/{OrderId}"), template.Action);
         Assert.Equal(new[] { new EmailTemplateDetail("Order number", $"#{OrderId}"), new EmailTemplateDetail("Status", label) }, template.Details);
         _outbox.Received(1).Enqueue($"order:{OrderId}:{eventName}", Arg.Is<EmailMessageDto>(message => message.RecipientAddress == CustomerEmail));
+        Assert.Empty(_staff.ReceivedCalls());
     }
 
     [Theory]
@@ -83,13 +86,15 @@ public sealed class OrderNotificationTests
     }
 
     [Fact]
-    public async Task IneligibleRecipientSkipsRenderingAndEnqueueing()
+    public async Task IneligibleCustomerSkipsCustomerEmailAndStillStagesStaffNotification()
     {
         _recipients.FindEligibleAddressAsync(Customer).Returns((string?)null);
 
-        await _service.StagePlacedAsync(HistoricalOrder());
+        var order = HistoricalOrder();
+        await _service.StagePlacedAsync(order);
 
         Assert.Empty(_templates.ReceivedCalls());
         Assert.Empty(_outbox.ReceivedCalls());
+        _staff.Received(1).StagePlaced(order);
     }
 }
