@@ -14,6 +14,11 @@ namespace ECommerce.Infrastructure.Data.Configurations
                 .IsRequired()
                 .HasMaxLength(500);
 
+            builder.HasIndex(pi => pi.ProductId);
+            builder.HasIndex(pi => pi.ProductId, "UX_ProductImages_PrimaryPerProduct")
+                .IsUnique()
+                .HasFilter("[IsPrimary] = 1");
+
             builder.HasOne(pi => pi.Product)
                 .WithMany(p => p.Images)
                 .HasForeignKey(pi => pi.ProductId)

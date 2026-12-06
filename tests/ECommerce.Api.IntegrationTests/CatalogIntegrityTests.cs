@@ -4,7 +4,6 @@ using ECommerce.Api.IntegrationTests.Infrastructure;
 using ECommerce.Application.DTOs.Categories;
 using ECommerce.Application.DTOs.Discounts;
 using ECommerce.Application.DTOs.Products;
-using ECommerce.Domain.Entities;
 using ECommerce.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -183,7 +182,7 @@ public sealed class CatalogIntegrityTests(ApiFixture fixture)
         }
     }
 
-    [Fact(Explicit = true)]
+    [Fact]
     public async Task Cor06_SimultaneousPrimarySelectionLeavesExactlyOnePrimaryImage()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -198,10 +197,9 @@ public sealed class CatalogIntegrityTests(ApiFixture fixture)
         Assert.False(left.IsPrimary);
         Assert.False(right.IsPrimary);
 
-        var outcome = await fixture.AtSaveAsync<ProductImage>(
+        var outcome = await fixture.AtShoppingLockAsync(
             token => admin.PutAsync($"{path}/{left.Id}/primary", null, token),
-            token => manager.PutAsync($"{path}/{right.Id}/primary", null, token),
-            commitFirstBeforeSecond: true);
+            token => manager.PutAsync($"{path}/{right.Id}/primary", null, token));
 
         await using var db = fixture.OpenVerificationContext();
         var images = await db.ProductImages.AsNoTracking().Where(row => row.ProductId == product.Id).ToListAsync(ct);
@@ -209,8 +207,7 @@ public sealed class CatalogIntegrityTests(ApiFixture fixture)
         var primaries = images.Where(row => row.IsPrimary).ToArray();
         TestContext.Current.TestOutputHelper?.WriteLine($"Committed primary images: {primaries.Length}.");
         Assert.Contains(Assert.Single(primaries).Id, new[] { left.Id, right.Id });
-        Assert.Contains(HttpStatusCode.NoContent, outcome.Codes);
-        Assert.All(outcome.Codes, code => Assert.Contains(code, new[] { HttpStatusCode.NoContent, HttpStatusCode.Conflict }));
+        Assert.All(outcome.Codes, code => Assert.Equal(HttpStatusCode.NoContent, code));
     }
 
     internal static Task<CategoryDto> CreateCategoryAsync(HttpClient client, int? parentId = null) =>

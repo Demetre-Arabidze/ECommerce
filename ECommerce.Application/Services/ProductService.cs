@@ -333,85 +333,82 @@ namespace ECommerce.Application.Services
 
         public async Task<ProductImageDto> AddImageAsync(int productId,AddProductImageDto request)
         {
-            await ValidateProductExistsAsync(productId);
+            ProductImage image = null!;
 
-            if (string.IsNullOrWhiteSpace(request.ImageUrl))
+            await _unitOfWork.ExecuteProductImageMutationAsync(productId, async () =>
             {
-                throw new BadRequestException("Image URL cannot be empty.");
-            }
+                await ValidateProductExistsAsync(productId);
 
-            var images = await _productRepository.GetImagesAsync(productId);
+                if (string.IsNullOrWhiteSpace(request.ImageUrl))
+                {
+                    throw new BadRequestException("Image URL cannot be empty.");
+                }
 
-            var image = new ProductImage
-            {
-                ProductId = productId,
-                ImageUrl = request.ImageUrl.Trim(),
-                DisplayOrder = request.DisplayOrder,
-                IsPrimary = images.Count == 0
-            };
+                var images = await _productRepository.GetImagesAsync(productId);
+                image = new ProductImage
+                {
+                    ProductId = productId,
+                    ImageUrl = request.ImageUrl.Trim(),
+                    DisplayOrder = request.DisplayOrder,
+                    IsPrimary = images.Count == 0
+                };
 
-            await _imageRepository.AddAsync(image);
-            await _unitOfWork.SaveChangesAsync();
+                await _imageRepository.AddAsync(image);
+                await _unitOfWork.SaveChangesAsync();
+            });
 
             return _mapper.Map<ProductImageDto>(image);
         }
 
-        public async Task SetPrimaryImageAsync(int productId,int imageId)
-        {
-            await ValidateProductExistsAsync(productId);
-
-            var targetImage = await _productRepository
-                .GetImageAsync(productId, imageId);
-
-            if (targetImage == null)
+        public Task SetPrimaryImageAsync(int productId,int imageId) =>
+            _unitOfWork.ExecuteProductImageMutationAsync(productId, async () =>
             {
-                throw new NotFoundException("Product image not found.");
-            }
+                await ValidateProductExistsAsync(productId);
 
-            var images = await _productRepository.GetImagesAsync(productId);
+                var targetImage = await _productRepository.GetImageAsync(productId, imageId)
+                    ?? throw new NotFoundException("Product image not found.");
 
-            foreach (var image in images)
+                var images = await _productRepository.GetImagesAsync(productId);
+                var currentPrimary = images.SingleOrDefault(image => image.IsPrimary && image.Id != imageId);
+
+                // Clear the filtered unique index entry before assigning it to another row.
+                if (currentPrimary != null)
+                {
+                    currentPrimary.IsPrimary = false;
+                    await _unitOfWork.SaveChangesAsync();
+                }
+
+                targetImage.IsPrimary = true;
+                await _unitOfWork.SaveChangesAsync();
+            });
+
+        public Task DeleteImageAsync(int productId,int imageId) =>
+            _unitOfWork.ExecuteProductImageMutationAsync(productId, async () =>
             {
-                image.IsPrimary = image.Id == imageId;
-            }
+                await ValidateProductExistsAsync(productId);
 
-            await _unitOfWork.SaveChangesAsync();
-        }
+                var image = await _productRepository.GetImageAsync(productId, imageId)
+                    ?? throw new NotFoundException("Product image not found.");
 
-        public async Task DeleteImageAsync(int productId,int imageId)
-        {
-            await ValidateProductExistsAsync(productId);
+                ProductImage? replacement = null;
+                if (image.IsPrimary)
+                {
+                    var images = await _productRepository.GetImagesAsync(productId);
+                    replacement = images.Where(i => i.Id != imageId)
+                        .OrderBy(i => i.DisplayOrder)
+                        .ThenBy(i => i.Id)
+                        .FirstOrDefault();
+                }
 
-            var image = await _productRepository
-                .GetImageAsync(productId, imageId);
-
-            if (image == null)
-            {
-                throw new NotFoundException("Product image not found.");
-            }
-
-            var images = await _productRepository.GetImagesAsync(productId);
-
-            bool wasPrimary = image.IsPrimary;
-
-            _imageRepository.Delete(image);
-
-            if (wasPrimary)
-            {
-                var replacement = images
-                    .Where(i => i.Id != imageId)
-                    .OrderBy(i => i.DisplayOrder)
-                    .ThenBy(i => i.Id)
-                    .FirstOrDefault();
+                _imageRepository.Delete(image);
+                await _unitOfWork.SaveChangesAsync();
 
                 if (replacement != null)
                 {
                     replacement.IsPrimary = true;
+                    await _unitOfWork.SaveChangesAsync();
                 }
-            }
-
-            await _unitOfWork.SaveChangesAsync();
-        }
+            });
 
         public Task<IEnumerable<ProductSpecificationDto>> GetSpecificationsAsync(int productId) =>
             ReadSpecificationsAsync(productId, staff: false);

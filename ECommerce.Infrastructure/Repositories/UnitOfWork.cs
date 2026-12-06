@@ -75,6 +75,9 @@ namespace ECommerce.Infrastructure.Repositories
         public Task ExecuteCategoryMutationAsync(Func<Task> operation) =>
             ExecuteContentionAwareAsync("Category hierarchy update", operation, IsolationLevel.Serializable, "NexoraCategoryHierarchy");
 
+        public Task ExecuteProductImageMutationAsync(int productId, Func<Task> operation) =>
+            ExecuteContentionAwareAsync("Product image update", operation, IsolationLevel.ReadCommitted, $"NexoraProductImages:{productId}");
+
         private async Task ExecuteContentionAwareAsync(
             string operationName, Func<Task> operation, IsolationLevel isolationLevel, string? resource = null)
         {

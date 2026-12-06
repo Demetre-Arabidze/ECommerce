@@ -19,5 +19,7 @@
         Task ExecuteAddressMutationAsync(int userId, Func<Task> operation);
 
         Task ExecuteCategoryMutationAsync(Func<Task> operation);
+
+        Task ExecuteProductImageMutationAsync(int productId, Func<Task> operation);
     }
 }

@@ -101,7 +101,7 @@ public sealed class ProductImageTests
 
         Assert.Equal(target, Assert.Single(new[] { target, other }, image => image.IsPrimary));
         Assert.Equal((6, 0), (target.DisplayOrder, other.DisplayOrder));
-        await _fixture.Work.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _fixture.Work.Received(alreadySelected ? 1 : 2).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class ProductImageTests
 
         Assert.Same(replacement, Assert.Single(new[] { higherOrder, sameOrderHigherId, replacement }, image => image.IsPrimary));
         _fixture.Images.Received(1).Delete(removed);
-        await _fixture.Work.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _fixture.Work.Received(2).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
     [Theory]

@@ -94,7 +94,7 @@ For startup failures, first verify `sqllocaldb versions`, `NEXORA_TEST_SQL` in t
 | Catalog and numeric boundaries | `CatalogIntegrityTests` checks discount references, category hierarchy and primary images. `CatalogValidationTests` verifies HTTP and SQL behavior at the name, image URL, and product price limits. `NumericBoundaryTests` verifies rejection before exceeding inventory and order-money limits and checks aggregate cart overflow with two rows. |
 | Account and ownership | `RegistrationIntegrityTests` checks both Identity failure paths and probes login with six sequential and four concurrent requests per full run. `MutationOwnershipTests` verifies that another customer's order, address, cart line, and review remain unchanged after attempted mutations. |
 
-The collection runs test cases serially. Each race uses independent HTTP requests and waits for two distinct request DbContexts at a test probe before a transaction lock, at EF's save boundary, or at the inventory repository's stock-update boundary. The inventory decorator forwards to the real repository. All waits are bounded, and the tests inspect the committed rows with a fresh context. The explicit primary-image case lets both requests finish their pre-write checks, then lets one request commit before releasing the second stale write. This isolates the stale validation from SQL deadlock victim selection. The registration probe targets only the synthetic email. It verifies the persisted Identity row before replacing the role result or throwing an exception. When registration has no active transaction, it also checks whether the row is already visible on an independent connection. Diagnostics retain exception types and SQL error numbers only.
+The collection runs test cases serially. Each race uses independent HTTP requests and waits for two distinct request DbContexts at a test probe before a transaction lock, at EF's save boundary, or at the inventory repository's stock-update boundary. The inventory decorator forwards to the real repository. All waits are bounded, and the tests inspect the committed rows with a fresh context. The registration probe targets only the synthetic email. It verifies the persisted Identity row before replacing the role result or throwing an exception. When registration has no active transaction, it also checks whether the row is already visible on an independent connection. Diagnostics retain exception types and SQL error numbers only.
 
 ### Confirmed defects
 
@@ -104,7 +104,7 @@ The collection runs test cases serially. Each race uses independent HTTP request
 | COR-03 | Phase 9.7.6 promoted the final-unit checkout regression with HTTP 201/409. Phase 9.7.7B promoted the remaining regressions for stock-out, cancellation, first-address creation, and switching the default. |
 | COR-04 | A 151-character product name and a 501-character image URL returned 500 with SQL truncation error 2628. A null description returned 500 with SQL error 515. None of those three requests persisted a row. A price of 19.995 returned 201 and was stored as 20.00. The 150-character name, 500-character URL, and maximum product DTO price of 999,999,999.99 were accepted and stored exactly. A price one cent higher returned 400. |
 | COR-05 | Deleting a category referenced only by a discount returned 500 with the application error envelope and SQL foreign-key error 547. The category and discount both remained. |
-| COR-06 | Before Phase 9.7.7C, both reparent requests could return 200 and commit a two-node cycle. The promoted regression now verifies HTTP 200/409 and exactly one committed parent change. The primary-image case remains explicit. Two selections returned 204 and committed two primary images for one product. |
+| COR-06 | Phase 9.7.7C promoted the reparenting regression with HTTP 200/409 and exactly one committed parent change. Phase 9.7.7D promoted concurrent primary selection with HTTP 204/204 and exactly one committed primary. |
 | COR-07 | Before Phase 9.7.5, a failed Identity result triggered compensating deletion after the account committed. An exception left a roleless user and the retry returned 409. Phase 9.7.5 resolved both paths with a registration transaction and verified rollback in the standard suite. |
 | COR-08 | Adding one item to a cart already containing `int.MaxValue` units returned 500 during response serialization. A GET also returned 500. Both quantities had committed, even though the two-line total of 21,474,836.48 fit the checkout money contract and checkout using that total succeeded. The order subtotal guard still rejected values beyond `decimal(18,2)` before writing. |
 
@@ -183,12 +183,45 @@ dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQua
 
 Category creation, updates, and deletion acquire the same exclusive SQL application lock before reading category or ancestor rows. The transaction owns the lock and waits up to five seconds to acquire it. A single hierarchy-wide lock coordinates moves between branches. Serializable isolation keeps the deletion checks for children and products consistent through commit. The existing contention handling returns HTTP 409 for lock contention or a confirmed pre-commit deadlock rollback. [SQL Server application locks](https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-getapplock-transact-sql?view=sql-server-ver16) · [SQL Server transaction isolation](https://learn.microsoft.com/en-us/sql/t-sql/statements/set-transaction-isolation-level-transact-sql?view=sql-server-ver16)
 
-The promoted reparenting regression synchronizes both requests before lock acquisition and checks the exact committed parent IDs. The focused cases also verify that child creation and deletion of its proposed parent cannot both commit, that valid moves and roots are allowed, and that a pre-existing cycle is rejected without changing the original rows. Discount-referenced deletion (COR-05) and primary-image selection remain explicit.
+The promoted reparenting regression synchronizes both requests before lock acquisition and checks the exact committed parent IDs. The focused cases also verify that child creation and deletion of its proposed parent cannot both commit, that valid moves and roots are allowed, and that a pre-existing cycle is rejected without changing the original rows. Discount-referenced deletion (COR-05) remains explicit.
 
 ```powershell
 $env:NEXORA_TEST_SQL = 'LocalDB'
 dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~CatalogIntegrityTests&FullyQualifiedName~Category' -- xUnit.Explicit=off xUnit.DiagnosticMessages=true
 ```
+
+## Phase 9.7.7D primary-image integrity
+
+Image creation, primary selection, and deletion share a transaction-owned SQL application lock per product with a five-second acquisition timeout. Selection saves the old primary's cleared flag before promoting the target. Deletion saves removal of the primary before promoting the remaining image with the lowest display order and then lowest ID. Both saves belong to the same transaction. Lock contention and confirmed pre-commit deadlock rollbacks return HTTP 409. [SQL Server application locks](https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-getapplock-transact-sql?view=sql-server-ver16)
+
+The focused tests overlap requests before lock acquisition, verify the filtered index with a direct SQL write, and inject a failure after the old primary has been cleared or deleted. The migration test starts a separate disposable LocalDB instance at migration nine and verifies that duplicate primary rows survive the rejected upgrade.
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~ProductImageIntegrityTests|FullyQualifiedName~Cor06_SimultaneousPrimarySelection' -- xUnit.Explicit=off xUnit.DiagnosticMessages=true
+```
+
+### Migration and manual acceptance
+
+`20261206135515_AddUniquePrimaryProductImageIndex` adds the filtered unique index `UX_ProductImages_PrimaryPerProduct` on `ProductId` for rows with `IsPrimary = 1`. The migration holds a table lock from its duplicate check through index creation. It stops with SQL error 51001 if duplicates exist and writes no image data. The index enforces at most one primary. If a legacy product has images with no primary, staff can explicitly select one. [EF Core filtered indexes](https://learn.microsoft.com/ef/core/modeling/indexes)
+
+Review the following read-only query on an approved database before upgrading. Pause image writers during remediation and the upgrade. For each returned product, review the image IDs and choose the intended primary. In a separately reviewed data-fix transaction, clear `IsPrimary` from the other rows for those products while preserving every image. Re-run the query and continue when it returns zero rows.
+
+```sql
+SELECT [ProductId], COUNT_BIG(*) AS [PrimaryCount]
+FROM [ProductImages]
+WHERE [IsPrimary] = 1
+GROUP BY [ProductId]
+HAVING COUNT_BIG(*) > 1;
+```
+
+Generate and review the migration script, then apply it to the approved, backed-up target before enabling image writes on the updated API.
+
+```powershell
+dotnet ef migrations script 20261206005215_AddCheckoutIdempotency 20261206135515_AddUniquePrimaryProductImageIndex --project ECommerce.Infrastructure --startup-project ECommerce_API
+```
+
+For manual acceptance on an isolated test catalog, add a first image and verify that it is primary. Add two more with different display orders, choose a new primary, and reload to verify that only the selection is primary. Delete it and verify that the next image by display order becomes primary. Remove the remaining images and verify that the list is empty. Use two staff sessions to select different primaries on the same product, then reload to verify that only one is primary.
 
 ## GitHub Actions CI
 

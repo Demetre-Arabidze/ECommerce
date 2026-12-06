@@ -20,8 +20,11 @@ internal sealed class ProductFixture
     internal IProductReviewRepository Reviews { get; } = Substitute.For<IProductReviewRepository>();
     internal ProductService Service { get; }
 
-    internal ProductFixture() =>
+    internal ProductFixture()
+    {
+        Work.ExecuteProductImageMutationAsync(Arg.Any<int>(), Arg.Any<Func<Task>>()).Returns(call => call.Arg<Func<Task>>()());
         Service = new(Products, Categories, Images, Specifications, Work, CommerceFixtures.CreateMapper(), Pricing, Reviews);
+    }
 
     internal void ArrangeDetailEnrichment(int id = ProductId)
     {

@@ -470,6 +470,10 @@ namespace ECommerce.Infrastructure.Data.Migrations
 
                     b.HasIndex("ProductId");
 
+                    b.HasIndex(new[] { "ProductId" }, "UX_ProductImages_PrimaryPerProduct")
+                        .IsUnique()
+                        .HasFilter("[IsPrimary] = 1");
+
                     b.ToTable("ProductImages");
                 });
 
