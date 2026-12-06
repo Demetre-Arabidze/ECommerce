@@ -61,3 +61,50 @@ docker stop nexora-mailpit
 ```
 
 Only the explicit flag sends a message. The verifier always uses `127.0.0.1:1025` and the synthetic addresses above. [Automated email checks](../tests/README.md#phases-101a-and-101b-email-service-and-templates)
+
+## Transactional email outbox
+
+`IEmailOutbox.Enqueue` stages an `EmailMessageDto` in the same scoped `ApplicationDbContext` used by `IUnitOfWork`. Call it inside the business operation, before `SaveChangesAsync`. The caller saves and commits the business writes and outbox row together. Rolling back discards both. Use an opaque, stable, case-sensitive event key of up to 256 characters, such as `demo-notification:1`, and exclude recipient addresses and other personal data. The unique SQL index enforces deduplication even after successful delivery. A duplicate staged key fails the caller's save, so a future business integration must handle duplicates at its transaction boundary.
+
+Migration `20261206181420_AddEmailOutbox` adds an independent `OutboxMessages` table and two indexes. Review it before enabling the worker on an approved target. The API leaves database upgrades to the operator. [Database target and backup procedure](database-upgrade.md)
+
+```powershell
+dotnet ef migrations script 20261206135515_AddUniquePrimaryProductImageIndex 20261206181420_AddEmailOutbox --project ECommerce.Infrastructure --startup-project ECommerce_API
+```
+
+### Configuration
+
+Set `EmailOutbox__Enabled=true` and `Email__Enabled=true` to process queued messages. Both default to `false`. Supply `EmailOutbox__EncryptionKey` through the deployment secret store as a Base64-encoded, cryptographically random 32-byte key. An enqueueing process also requires this key when processing is disabled. The enqueueing and worker instances must use the same key and retry policy. Restart after changing settings.
+
+| `EmailOutbox` setting | Default | Purpose |
+| --- | --- | --- |
+| `BatchSize` | `20` | Maximum rows handled per polling pass, one at a time per worker |
+| `PollIntervalSeconds` | `5` | Delay between polling passes |
+| `LeaseSeconds` | `240` | Time to acknowledge an attempt before another worker may recover it |
+| `MaxAttempts` | `5` | Maximum claims for a message, including interrupted attempts |
+| `InitialRetrySeconds` | `30` | Delay after the first retryable failure, doubled after each subsequent failure |
+| `MaxRetrySeconds` | `900` | Upper bound on the retry delay |
+
+The lease must cover the configured SMTP connection and delivery timeouts, the two-second SMTP disconnect bound, and ten seconds for database operations. Either disabled flag prevents claims and preserves the attempt count.
+
+### Processing guarantees and limitations
+
+- SQL Server atomically claims one eligible row using update locks and a new lease token in a short `READ COMMITTED` transaction. The worker sends after that transaction commits. Only the current, unexpired token can complete an attempt. An expired lease makes the row available to another worker. An expired final attempt goes to `Failed`. [SQL Server table hints](https://learn.microsoft.com/en-us/sql/t-sql/queries/hints-transact-sql-table)
+- The outbox uses at-least-once processing with bounded attempts. If SMTP accepts a message and the worker cannot record success, another worker can send it again. SMTP acceptance also does not guarantee inbox placement. On shutdown the worker cancels in-flight delivery, leaves uncertain attempts recoverable after the lease expires, and makes a bounded effort to record an acknowledged send.
+- The recipient, subject, and both bodies are encrypted together with AES-256-GCM and authenticated against the outbox row ID. A successful attempt clears the ciphertext. Failed rows retain encrypted data for diagnosis. Logs include row IDs, attempt counts, and sanitized failure codes. A corrupt or unreadable payload or invalid message is marked permanently failed without another delivery attempt. [Authenticated encryption in .NET](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.aesgcm.encrypt)
+- Keep the key backed up in the secret store and separate from database backups. This phase supports one active key. Drain the queue and decide how to retain or dispose of failed ciphertext before rotating it. Failed-row replay and row retention are operational follow-ups. Deleting a row also removes its deduplication record.
+
+### Manual verification without real email
+
+Run the focused LocalDB tests from the repository root. They exercise the hosted worker and persistence with synthetic messages and a fake sender. The test fixture creates and deletes its own database and LocalDB instance.
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+try {
+    dotnet test tests/ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~EmailOutbox' -- xUnit.DiagnosticMessages=true
+} finally {
+    Remove-Item Env:NEXORA_TEST_SQL
+}
+```
+
+Confirm that the fixture reports eleven applied migrations and successful cleanup. The tests check committed and rolled-back enqueueing, duplicate keys, delivery and payload clearing, retry and failure, simultaneous claims, lease recovery, and disabled processing. Use the separate Mailpit procedure above to inspect the SMTP message and template. No business operation currently creates outbox rows.

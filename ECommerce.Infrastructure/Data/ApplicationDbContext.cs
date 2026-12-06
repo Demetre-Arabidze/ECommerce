@@ -37,6 +37,7 @@ namespace ECommerce.Infrastructure.Data
         public DbSet<Discount> Discounts => Set<Discount>();
 
         public DbSet<StockMovement> StockMovements { get; set; }
+        public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
         protected override void OnModelCreating(ModelBuilder builder)
         {

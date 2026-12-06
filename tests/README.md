@@ -280,6 +280,21 @@ dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQua
 
 The existing API integration job runs both email classes and includes their results in `api-integration-results`. The standalone Mailpit verifier is opt-in and sends one branded multipart preview to a local sink. [Manual email smoke test](../docs/email-service.md#local-mailpit-smoke-test)
 
+## Phase 10.1C transactional email outbox
+
+`EmailOutboxTests` uses the disposable LocalDB fixture with a fake `IEmailService`. It exercises the hosted worker, transactional commit and rollback, the unique deduplication index, protected payloads, backoff, permanent failure, and competing leases. The concurrency cases pause the fake transport after the claim commits. Lease-expiry tests make a row due in the disposable database instead of waiting for a real lease timeout. `EmailOutboxSettingsTests` covers disabled startup, key validation, and the SMTP timeout budget outside the SQL test collection.
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+try {
+    dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~EmailOutbox' -- xUnit.DiagnosticMessages=true
+} finally {
+    Remove-Item Env:NEXORA_TEST_SQL
+}
+```
+
+Expect all eleven migrations to apply and the disposable database and instance to be removed. Both test classes run in the existing CI job and their results are included in `api-integration-results`. [Outbox configuration and guarantees](../docs/email-service.md#transactional-email-outbox)
+
 ## GitHub Actions CI
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs Nexora CI on pushes to `main`, development branches such as `develop` or `development/**`, and `feature/**` including `feature/angular-frontend`. It also runs for pull requests targeting `main` and manual dispatches. For same-repository branches with an open pull request to `main`, the routing job lets the pull request run perform the checks. If the lookup fails, the push runs the checks. Obsolete runs are cancelled for the same branch or pull request.

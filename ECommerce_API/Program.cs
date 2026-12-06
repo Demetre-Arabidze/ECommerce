@@ -8,6 +8,7 @@ using ECommerce.Infrastructure.Checkout;
 using ECommerce.Infrastructure.Data;
 using ECommerce.Infrastructure.Data.Seeder;
 using ECommerce.Infrastructure.Email;
+using ECommerce.Infrastructure.Email.Outbox;
 using ECommerce.Infrastructure.Identity;
 using ECommerce.Infrastructure.Queries;
 using ECommerce.Infrastructure.Repositories;
@@ -102,6 +103,7 @@ builder.Services.AddOptions<EmailTemplateSettings>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 builder.Services.AddSingleton<IEmailTemplateRenderer, NexoraEmailTemplateRenderer>();
+builder.Services.AddEmailOutbox();
 
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 

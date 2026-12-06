@@ -11,6 +11,7 @@ namespace ECommerce.Infrastructure.Email;
 
 public sealed class SmtpEmailService(IOptions<EmailSettings> options, ILogger<SmtpEmailService> logger) : IEmailService
 {
+    internal const int DisconnectTimeoutSeconds = 2;
     private readonly EmailSettings _settings = options.Value;
 
     public async Task SendAsync(EmailMessageDto message, CancellationToken cancellationToken = default)
@@ -61,7 +62,7 @@ public sealed class SmtpEmailService(IOptions<EmailSettings> options, ILogger<Sm
 
         // The server already accepted the message. A failed QUIT cannot undo that acceptance.
         using var close = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        close.CancelAfter(TimeSpan.FromSeconds(2));
+        close.CancelAfter(TimeSpan.FromSeconds(DisconnectTimeoutSeconds));
         try
         {
             await client.DisconnectAsync(quit: true, cancellationToken: close.Token);
