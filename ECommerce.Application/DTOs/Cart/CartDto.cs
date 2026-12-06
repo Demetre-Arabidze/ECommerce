@@ -6,7 +6,7 @@
 
         public List<CartItemDto> Items { get; set; } = new();
 
-        public int TotalItems => Items.Sum(i => i.Quantity);
+        public long TotalItems => Items.Sum(i => (long)i.Quantity);
 
         public decimal Subtotal => Items.Sum(i => i.TotalPrice);
 
@@ -14,6 +14,9 @@
 
         public decimal TotalPrice => Items.Sum(i => i.FinalTotalPrice);
 
-        public bool CanCheckout => Items.Count > 0 && Items.All(i => i.IsAvailable);
+        public string? CheckoutLimitMessage =>
+            CommerceLimits.GetCartLimitMessage(Items.Select(i => ((long)i.Quantity, i.UnitPrice)));
+
+        public bool CanCheckout => Items.Count > 0 && CheckoutLimitMessage is null && Items.All(i => i.IsAvailable);
     }
 }

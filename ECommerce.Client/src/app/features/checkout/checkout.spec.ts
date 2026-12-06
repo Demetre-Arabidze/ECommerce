@@ -233,6 +233,10 @@ describe('Customer checkout and orders', () => {
   it.each([
     { cart: emptyCart, message: 'Your cart is empty.' },
     { cart: cartResponse({ canCheckout: false }), message: 'Some items are unavailable.' },
+    {
+      cart: cartResponse({ canCheckout: false, checkoutLimitMessage: 'A cart can contain up to 1,000 units.' }),
+      message: 'A cart can contain up to 1,000 units.',
+    },
   ])(
     'refreshes a previously loaded cart and blocks checkout when $message',
     async ({ cart, message }) => {

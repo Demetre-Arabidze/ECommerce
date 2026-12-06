@@ -31,14 +31,18 @@ export class ProductShoppingActions {
     () => !this.auth.isAuthenticated() || this.isCustomer(),
   );
   protected readonly saved = computed(() => this.wishlist.savedProductIds().has(this.productId()));
-  protected readonly remaining = computed(() => {
-    const alreadyInCart = this.cart.items().find((item) => item.productId === this.productId());
-    const stock = this.stock() ?? alreadyInCart?.availableStock;
-    if (stock === undefined) return null;
-    return Math.max(0, stock - (alreadyInCart?.quantity ?? 0));
+  protected readonly remaining = computed(() =>
+    this.cart.maximumAddition(this.productId(), this.stock() ?? undefined),
+  );
+  protected readonly noQuantityMessage = computed(() => {
+    const item = this.cart.items().find((line) => line.productId === this.productId());
+    const stock = this.stock() ?? item?.availableStock;
+    return stock !== undefined && stock <= (item?.quantity ?? 0)
+      ? 'All available stock is already in your cart.'
+      : (this.cart.cart()?.checkoutLimitMessage ?? 'Reduce quantities or remove items before adding more to your cart.');
   });
   protected readonly quantityValid = computed(() =>
-    validCartQuantity(this.requestedQuantity(), this.remaining() ?? undefined),
+    validCartQuantity(this.requestedQuantity(), this.remaining()),
   );
   protected readonly cartFeedback = computed(() => {
     const mutation = this.cart.state().mutation;

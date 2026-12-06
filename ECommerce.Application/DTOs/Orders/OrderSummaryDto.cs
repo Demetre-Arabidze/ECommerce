@@ -16,7 +16,7 @@ namespace ECommerce.Application.DTOs.Orders
 
         public decimal TotalAmount { get; set; }
 
-        public int TotalItems { get; set; }
+        public long TotalItems { get; set; }
 
         public DateTime CreatedAt { get; set; }
     }

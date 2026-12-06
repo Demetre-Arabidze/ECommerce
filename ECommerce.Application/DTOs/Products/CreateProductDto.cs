@@ -24,7 +24,7 @@ namespace ECommerce.Application.DTOs.Products
             set => _description = value?.Trim();
         }
 
-        [Range(typeof(decimal), "0.01", "999999999.99",
+        [Range(typeof(decimal), "0.01", CommerceLimits.MaxProductPriceText,
             ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)]
         public decimal Price { get; set; }
 

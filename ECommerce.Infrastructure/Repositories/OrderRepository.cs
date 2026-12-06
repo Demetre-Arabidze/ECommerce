@@ -1,4 +1,4 @@
-﻿using ECommerce.Application.Contracts.Repositories;
+using ECommerce.Application.Contracts.Repositories;
 using ECommerce.Application.DTOs.Common;
 using ECommerce.Application.DTOs.Orders;
 using ECommerce.Domain.Entities;
@@ -10,12 +10,9 @@ namespace ECommerce.Infrastructure.Repositories
 {
     public class OrderRepository : GenericRepository<Order>, IOrderRepository
     {
-        private readonly ApplicationDbContext _context;
-
         public OrderRepository(ApplicationDbContext context)
             : base(context)
         {
-            _context = context;
         }
 
         public Task<Order?> GetByCheckoutKeyAsync(int userId, Guid key) =>

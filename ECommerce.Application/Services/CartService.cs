@@ -113,6 +113,8 @@ namespace ECommerce.Application.Services
                         "Requested quantity exceeds available stock.");
                 }
 
+                ValidateCartChange(cart, product.Id, newQuantity, product.Price);
+
                 if (existingItem != null)
                 {
                     existingItem.Quantity = (int)newQuantity;
@@ -171,6 +173,10 @@ namespace ECommerce.Application.Services
                     throw new ConflictException(
                         "Requested quantity exceeds available stock.");
                 }
+
+                // Allow a valid line reduction even when another part of a legacy cart still exceeds a limit.
+                if (request.Quantity >= item.Quantity)
+                    ValidateCartChange(cart, item.ProductId, request.Quantity, item.Product.Price);
 
                 item.Quantity = request.Quantity;
 
@@ -249,11 +255,17 @@ namespace ECommerce.Application.Services
 
         private static void ValidateQuantity(int quantity)
         {
-            if (quantity <= 0)
-            {
-                throw new BadRequestException(
-                    "Quantity must be greater than zero.");
-            }
+            if (quantity is < 1 or > CommerceLimits.MaxUnitsPerProduct)
+                throw new BadRequestException(CommerceLimits.CartItemQuantityMessage);
+        }
+
+        private static void ValidateCartChange(Cart cart, int productId, long quantity, decimal unitPrice)
+        {
+            var lines = cart.Items.Where(item => item.ProductId != productId)
+                .Select(item => ((long)item.Quantity, item.Product.Price))
+                .Prepend((quantity, unitPrice));
+            if (CommerceLimits.GetCartLimitMessage(lines) is { } message)
+                throw new BadRequestException(message);
         }
     }
 }

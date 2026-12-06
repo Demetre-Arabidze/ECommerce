@@ -40,12 +40,14 @@ public sealed class OrderCheckoutTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ExistingOrderChecksOriginalRequestBeforeConfirmationOrCart(bool incompatible)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ExistingOrderChecksOriginalRequestBeforeConfirmationOrCart(bool incompatible, bool legacyTotal)
     {
-        var request = Request();
+        var request = Request(legacyTotal ? CommerceLimits.MaxOrderSubtotal + 0.01m : Total);
         var order = HistoricalOrder();
+        order.TotalAmount = request.ExpectedTotalAmount!.Value;
         order.CheckoutKey = Guid.Parse(request.IdempotencyKey);
         order.CheckoutRequestFingerprint = CheckoutFingerprint.Submission(request);
         _fixture.Orders.GetByCheckoutKeyAsync(Customer, order.CheckoutKey.Value).Returns(order);
@@ -61,6 +63,7 @@ public sealed class OrderCheckoutTests
         {
             var replay = await _fixture.Service.CreateOrderAsync(Customer, request);
             Assert.Equal(order.Id, replay.Id);
+            Assert.Equal(order.TotalAmount, replay.TotalAmount);
             Assert.Equal(order.AddressLine, replay.ShippingAddress.AddressLine);
             Assert.Equal(20m, Assert.Single(replay.Items).UnitPrice);
         }
@@ -212,6 +215,7 @@ public sealed class OrderCheckoutTests
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
+    [InlineData(101)]
     public async Task CreateOrderAsync_WithInvalidCartQuantity_RejectsBeforePricing(int quantity)
     {
         var cart = ArrangeCart();
@@ -252,21 +256,23 @@ public sealed class OrderCheckoutTests
     }
 
     [Theory]
-    [InlineData(10_000_001, 1)]
-    [InlineData(6_000_000, 6_000_000)]
-    public async Task CreateOrderAsync_WithLineOrCombinedSubtotalBeyondStorageRange_RejectsBeforeWrites(int first, int second)
+    [InlineData(2, 1)]
+    [InlineData(1, 1)]
+    public async Task CreateOrderAsync_WithLineOrCombinedGrossSubtotalBeyondPurchaseLimit_RejectsBeforeWrites(int first, int second)
     {
         var cart = ArrangeCart();
         cart.Items.First().Quantity = first;
         cart.Items.Last().Quantity = second;
         foreach (var item in cart.Items)
         {
-            item.Product.Stock = int.MaxValue;
+            item.Product.Stock = 100;
+            item.Product.Price = CommerceLimits.MaxProductPrice;
         }
-        _fixture.Pricing.ReturnPrices((7, Price(999_999_999.99m, 999_999_999.99m)), (9, Price(999_999_999.99m, 999_999_999.99m)));
 
-        await Assert.ThrowsAsync<BadRequestException>(() => _fixture.Service.CreateOrderAsync(Customer, Request()));
+        var error = await Assert.ThrowsAsync<BadRequestException>(() => _fixture.Service.CreateOrderAsync(Customer, Request()));
 
+        Assert.Contains("Order subtotal", error.Message);
+        Assert.Empty(_fixture.Pricing.ReceivedCalls());
         await _fixture.AssertNoWritesAsync();
     }
 

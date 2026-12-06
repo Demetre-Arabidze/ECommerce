@@ -51,8 +51,8 @@
           <a class="button" routerLink="/products">Browse products</a>
         </app-content-state>
       } @else if (!basket.canCheckout && !state.loading && !attempt()) {
-        <app-content-state kind="error" title="Some items are unavailable."
-          description="Update the quantities or remove unavailable items before checking out.">
+        <app-content-state kind="error" [title]="basket.checkoutLimitMessage ? 'Update your cart before checking out.' : 'Some items are unavailable.'"
+          [description]="basket.checkoutLimitMessage ?? 'Update the quantities or remove unavailable items before checking out.'">
           <a class="button button--secondary" routerLink="/cart">Review cart</a>
         </app-content-state>
       } @else if (basket.canCheckout && (!cart.busy() || attempt() || issue())) {

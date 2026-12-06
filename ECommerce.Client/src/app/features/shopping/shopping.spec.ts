@@ -214,6 +214,65 @@ describe('Shopping cart and wishlist', () => {
     expect(shell.textContent).toContain('All available stock is already in your cart');
   });
 
+  it('limits quantity increases to the remaining capacity of the cart', async () => {
+    const harness = await open('/cart');
+    const first = cartLine({ quantity: 98, availableStock: 200 });
+    const otherLines = Array.from({ length: 10 }, (_, index) =>
+      cartLine({ id: 90 + index, productId: 30 + index, availableStock: 200, quantity: index === 9 ? 1 : 100 }),
+    );
+    flushShopping(http, cartResponse({ totalItems: 999, items: [first, ...otherLines] }));
+    await settle(harness);
+    const shell = harness.routeNativeElement!;
+    const line = shell.querySelector<HTMLElement>('app-cart-line')!;
+    const quantity = line.querySelector<HTMLInputElement>('input')!;
+    expect(quantity.max).toBe('99');
+    setInput(quantity, '100');
+    harness.detectChanges();
+    expect(button(line, 'Update').disabled).toBe(true);
+    http.expectNone(cartUrl + '/items/77');
+    setInput(quantity, '99');
+    harness.detectChanges();
+    button(line, 'Update').click();
+    const request = http.expectOne({ method: 'PUT', url: cartUrl + '/items/77' });
+    expect(request.request.body).toEqual({ quantity: 99 });
+    request.flush(cartResponse({
+      totalItems: 1000, items: [{ ...first, quantity: 99 }, ...otherLines],
+    }));
+    await settle(harness);
+    expect(button(line, 'Increase quantity for Test headphones').disabled).toBe(true);
+  });
+
+  it('shows a legacy cart limit and lets the customer reduce an oversized line', async () => {
+    const harness = await open('/cart');
+    const huge = 2_147_483_647;
+    const first = cartLine({ quantity: huge, availableStock: huge });
+    const other = cartLine({ id: 78, productId: 18, quantity: 1 });
+    const message = 'Each cart product must have between 1 and 100 units.';
+    flushShopping(http, cartResponse({
+      totalItems: huge + 1, items: [first, other], checkoutLimitMessage: message, canCheckout: false,
+    }));
+    await settle(harness);
+    const shell = harness.routeNativeElement!;
+    const line = shell.querySelector<HTMLElement>('app-cart-line')!;
+    const quantity = line.querySelector<HTMLInputElement>('input')!;
+    expect(shell.textContent).toContain(message);
+    expect(shell.querySelector('a[href="/checkout"]')).toBeNull();
+    expect(quantity.value).toBe(String(huge));
+    expect(quantity.max).toBe('100');
+    setInput(quantity, '101');
+    harness.detectChanges();
+    expect(button(line, 'Update').disabled).toBe(true);
+    http.expectNone(cartUrl + '/items/77');
+    setInput(quantity, '100');
+    harness.detectChanges();
+    button(line, 'Update').click();
+    const request = http.expectOne({ method: 'PUT', url: cartUrl + '/items/77' });
+    expect(request.request.body).toEqual({ quantity: 100 });
+    request.flush(cartResponse({ totalItems: 101, items: [{ ...first, quantity: 100 }, other] }));
+    await settle(harness);
+    expect(shell.querySelector('a[href="/checkout"]')).not.toBeNull();
+  });
+
   it('updates and deletes by cart line ID and reconciles the 204 before changing the badge', async () => {
     const harness = await open('/cart');
     flushShopping(http, cartResponse());

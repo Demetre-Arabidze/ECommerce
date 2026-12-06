@@ -14,6 +14,7 @@ export const emptyCart: CartDto = {
   subtotal: 0,
   discountAmount: 0,
   totalPrice: 0,
+  checkoutLimitMessage: null,
   canCheckout: false,
 };
 
@@ -48,6 +49,7 @@ export function cartResponse(overrides: Partial<CartDto> = {}): CartDto {
     subtotal: 598,
     discountAmount: 100,
     totalPrice: 498,
+    checkoutLimitMessage: null,
     canCheckout: true,
     ...overrides,
   };

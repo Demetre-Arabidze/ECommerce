@@ -49,12 +49,12 @@ NSubstitute supplies repository results and verifies interactions that affect be
 
 Address tests cover ownership coordination, default persistence order, and replacement selection. Category tests exercise hierarchy traversal and deletion guards under the current rules. Product list doubles supply prefiltered pages and rating summaries. Review doubles supply purchase eligibility and aggregates. The tests verify that the services call the intended queries and map their results.
 
-### Known explicit regression
+### Cart quantity regression
 
-`GetCartAsync_Cor08_AggregateOfValidQuantitiesShouldRemainReadable` is excluded from the standard suite while COR-08 is open. Two saved lines have valid per-product stock and quantities of `int.MaxValue` and `1`. Accessing `CartDto.TotalItems` throws `OverflowException`. Run it separately to reproduce the failure.
+`GetCartAsync_Cor08_LegacyAggregateAboveInt32RemainsReadable` runs in the standard suite. It seeds two saved lines with `int.MaxValue` and `1` units and verifies the exact aggregate, read-only price calculations, and blocked checkout.
 
 ```powershell
-dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~Cor08' -- xUnit.Explicit=only
+dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~Cor08'
 ```
 
 ## API integration and full backend suite
@@ -106,21 +106,18 @@ The collection runs test cases serially. Each race uses independent HTTP request
 | COR-05 | Phase 9.7.8A promoted the discount-reference regression. Deleting a category referenced by a discount now returns HTTP 409 and preserves both records. |
 | COR-06 | Phase 9.7.7C promoted the reparenting regression with HTTP 200/409 and exactly one committed parent change. Phase 9.7.7D promoted concurrent primary selection with HTTP 204/204 and exactly one committed primary. |
 | COR-07 | Before Phase 9.7.5, a failed Identity result triggered compensating deletion after the account committed. An exception left a roleless user and the retry returned 409. Phase 9.7.5 resolved both paths with a registration transaction and verified rollback in the standard suite. |
-| COR-08 | Adding one item to a cart already containing `int.MaxValue` units returned 500 during response serialization. A GET also returned 500. Both quantities had committed, even though the two-line total of 21,474,836.48 fit the checkout money contract and checkout using that total succeeded. The order subtotal guard still rejected values beyond `decimal(18,2)` before writing. |
+| COR-08 | Adding an item past Int32 capacity previously committed both quantities and returned HTTP 500 during serialization. Phase 9.7.8B promoted the Application and API regressions. The API rejects excess quantities before writing and still reads, reduces, or removes oversized saved lines. Checkout independently rejects the legacy cart until it is within limits. |
 
-Run the SQL regressions separately. These cases keep the desired response and persisted-state assertions and are explicit while the documented defects are open. Each API run uses a new private database and instance. To reproduce one finding, replace `Cor0` with the specific ID in the test name, for example `Cor03`. After a fix, verify the expected response and committed state and enable the case in the standard suite. If a fix serializes requests earlier than the current gate, move the test synchronization to a point where both requests can still overlap.
+Run regressions by audit ID to inspect their response and persisted-state assertions. Each API run uses a new private database and instance. Replace `Cor0` with the specific ID in the test name, for example `Cor03`, to narrow the run.
 
 ```powershell
 $env:NEXORA_TEST_SQL = 'LocalDB'
-dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~Cor0' --logger 'console;verbosity=detailed' -- xUnit.Explicit=only xUnit.DiagnosticMessages=true
-dotnet test .\tests\ECommerce.Application.Tests -c Release --filter 'FullyQualifiedName~Cor08' -- xUnit.Explicit=only
+dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~Cor0' --logger 'console;verbosity=detailed' -- xUnit.DiagnosticMessages=true
 ```
 
 ### Remaining stabilization and later coverage
 
 - The bounded login probe did not reproduce the prior intermittent HTTP 500. Its original cause remains unconfirmed. The existing host applies all migrations and verifies the three Identity roles before issuing requests. The probe uses the initialized host, so it does not rule out startup-related or environment-specific failures.
-- Prioritize catalog invariants, validation, discount references, and cart numeric contracts next. Define consistent quantity and money bounds at request, aggregate, and storage boundaries so a write cannot succeed and subsequently make its resource unreadable.
-- While the cart total count is an `int`, enforce the lower of the chosen business cap and `int.MaxValue` on the aggregate before a write. Use a wider intermediate when adding quantities. Keep line quantities within available stock. Enforce two fractional digits at API boundaries and align accepted prices and totals with the product DTO cap and the `decimal(18,2)` order columns.
 - The two-request races cover specific SQL interleavings. Mixed adjustment and checkout loads, wider contention, and concurrency on other SQL Server configurations remain unmeasured. Keep broader role matrices, scheduled discount edges, staff catalog query counts, delivered-order review eligibility, duplicate review races, moderation aggregate checks, and browser coverage for later work.
 
 ## Phase 9.7.5 authentication regressions
@@ -145,7 +142,6 @@ See the [authentication security guide](../docs/authentication-security.md) for 
 
 - **COR-01.** The preview and placement suites check complete purchase confirmation, rejection of same-total mutations, customer-bound and expiring tokens, no preview writes, restored requests after an ambiguous response, and one purchase per customer/key across concurrent requests and host restarts.
 - **Checkout-specific COR-03.** `Cor03_FinalUnitCheckoutCommitsExactlyOneOrderAndRejectsTheOtherAsConflict` is an ordinary test. It verifies the coded SQL contention conflict, one deduction and one order, and the losing cart.
-- **COR-08.** The existing explicit cart overflow test now obtains a checkout preview directly after the cart API returns 500. It still verifies both committed cart rows and that the order can be placed. The Application regression remains explicit.
 - The Application suite covers deterministic snapshot encoding and replay with no writes. The Angular checkout spec checks preview replacement and cancellation, recovery with the original UUID and request, fresh confirmation, and account isolation. The console verifier uses its in-memory test confirmation implementation and the actual preview route.
 
 ```powershell
@@ -235,6 +231,30 @@ dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQua
 cd ECommerce.Client
 npm test -- --watch=false --include=src/app/features/staff/staff-catalog.spec.ts --include=src/app/features/staff/discounts/discounts.spec.ts
 ```
+
+## Phase 9.7.8B cart and checkout numeric limits
+
+| Value | Limit |
+| --- | ---: |
+| Units per cart product | 100 |
+| Total units per cart | 1,000 |
+| Distinct products per cart | 100 |
+| Catalog unit price | GEL 999,999,999.99 |
+| New order gross subtotal and final total | GEL 999,999,999.99 |
+| Inventory stock | 0 through 2,147,483,647 |
+
+`CommerceLimits` defines the server policy. The Angular cart helpers mirror the quantity limits for input feedback, and the API supplies the authoritative checkout limit message. The server checks the proposed cart inside its existing transaction lock before persisting additions or increases. Stock can impose a lower quantity limit. Preview and placement both validate the current purchase and use decimal arithmetic for prices, discounts, and totals. The gross cap applies before discounts, including to fully discounted orders. Zero remains a valid total.
+
+The money cap fits SQL Server's `decimal(18,2)` and keeps supported amounts distinguishable to the cent when Angular receives and resubmits a numeric preview. Legacy reads keep their numeric JSON shape. Very large historical amounts can lose cent precision in the browser, while the API reads their stored decimal values. Cart and order summary counts use 64-bit aggregates. A legacy cart can be reduced by setting a line to a valid quantity even when another line still exceeds a limit. Customers can also remove or clear lines. A matching replay returns its stored order before applying the current purchase limits. [SQL decimal precision](https://learn.microsoft.com/en-us/sql/t-sql/data-types/decimal-and-numeric-transact-sql?view=sql-server-ver16) · [ECMAScript Number](https://tc39.es/ecma262/multipage/ecmascript-data-types-and-values.html#sec-ecmascript-language-types-number-type)
+
+```powershell
+$env:NEXORA_TEST_SQL = 'LocalDB'
+dotnet test .\tests\ECommerce.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~NumericBoundaryTests|FullyQualifiedName~ShoppingContentionTests|FullyQualifiedName~Checkout|FullyQualifiedName~OrderRollbackTests' -- xUnit.DiagnosticMessages=true
+cd ECommerce.Client
+npm test -- --watch=false --include=src/app/features/shopping/shopping.spec.ts --include=src/app/features/checkout/checkout.spec.ts
+```
+
+For manual acceptance on a disposable catalog, stock a low-price product above 100 units. Add 100 and verify the cart rejects an increase, then reduce the quantity and proceed to checkout. Try a product priced at GEL 999,999,999.99 and verify that adding another one-cent item is rejected. Place a valid order and recover it with the same request to verify that it returns the same order without a second stock deduction. The focused SQL tests seed a legacy cart beyond Int32 capacity and verify recovery without using a development database.
 
 ## GitHub Actions CI
 

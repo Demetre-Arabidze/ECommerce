@@ -1,4 +1,4 @@
-﻿using ECommerce.Application.Contracts.Repositories;
+using ECommerce.Application.Contracts.Repositories;
 using ECommerce.Application.DTOs.Common;
 using ECommerce.Application.DTOs.ProductReviews;
 using ECommerce.Domain.Entities;
@@ -9,11 +9,8 @@ namespace ECommerce.Infrastructure.Repositories
 {
     public class ProductReviewRepository : GenericRepository<ProductReview>,IProductReviewRepository
     {
-        private readonly ApplicationDbContext _context;
-
         public ProductReviewRepository(ApplicationDbContext context) : base(context)
         {
-            _context = context;
         }
 
         // GET CUSTOMER'S REVIEW FOR A PRODUCT

@@ -5,6 +5,7 @@ export interface CartDto {
   readonly subtotal: number;
   readonly discountAmount: number;
   readonly totalPrice: number;
+  readonly checkoutLimitMessage: string | null;
   readonly canCheckout: boolean;
 }
 

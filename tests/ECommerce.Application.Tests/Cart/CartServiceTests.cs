@@ -46,7 +46,7 @@ public sealed class CartServiceTests
 
         Assert.Equal(exists ? CartId : (int?)null, result.Id);
         Assert.Empty(result.Items);
-        Assert.Equal((0, 0m, 0m, 0m, false), (result.TotalItems, result.Subtotal, result.DiscountAmount, result.TotalPrice, result.CanCheckout));
+        Assert.Equal((0L, 0m, 0m, 0m, false), (result.TotalItems, result.Subtotal, result.DiscountAmount, result.TotalPrice, result.CanCheckout));
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public sealed class CartServiceTests
 
         var result = await _service.GetCartAsync(Customer);
 
-        Assert.Equal((5, 54.98m, 20m, 34.98m, true),
+        Assert.Equal((5L, 54.98m, 20m, 34.98m, true),
             (result.TotalItems, result.Subtotal, result.DiscountAmount, result.TotalPrice, result.CanCheckout));
         var item = Assert.Single(result.Items, line => line.ProductId == ProductId);
         Assert.Equal(("Product 7", 19.99m, 10m, 9.99m, 39.98m, 19.98m, "Sale", true),
@@ -153,7 +153,7 @@ public sealed class CartServiceTests
         var result = await _service.AddItemAsync(Customer, Add(3));
 
         Assert.Same(existing, Assert.Single(cart.Items));
-        Assert.Equal((ItemId, 5), (Assert.Single(result.Items).Id, result.TotalItems));
+        Assert.Equal((ItemId, 5L), (Assert.Single(result.Items).Id, result.TotalItems));
         await _carts.DidNotReceive().AddAsync(Arg.Any<CustomerCart>());
         await _unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
@@ -195,7 +195,9 @@ public sealed class CartServiceTests
     [InlineData(false, -1)]
     [InlineData(true, 0)]
     [InlineData(true, -1)]
-    public async Task WriteCart_WithNonPositiveQuantity_RejectsBeforeLookingUpCart(bool update, int quantity)
+    [InlineData(false, 101)]
+    [InlineData(true, 101)]
+    public async Task WriteCart_WithInvalidQuantity_RejectsBeforeLookingUpCart(bool update, int quantity)
     {
         Func<Task> change = update ? () => Update(quantity) : () => _service.AddItemAsync(Customer, Add(quantity));
 
@@ -299,8 +301,8 @@ public sealed class CartServiceTests
         await AssertNoWritesAsync();
     }
 
-    [Fact(Explicit = true)]
-    public async Task GetCartAsync_Cor08_AggregateOfValidQuantitiesShouldRemainReadable()
+    [Fact]
+    public async Task GetCartAsync_Cor08_LegacyAggregateAboveInt32RemainsReadable()
     {
         var first = Product(ProductId, int.MaxValue, 0.01m);
         var second = Product(8, 1, 0.01m);
@@ -309,8 +311,11 @@ public sealed class CartServiceTests
 
         var result = await _service.GetCartAsync(Customer);
 
-        Assert.True(result.CanCheckout);
-        Assert.Equal(2_147_483_648L, (long)result.TotalItems);
+        Assert.False(result.CanCheckout);
+        Assert.Equal(2_147_483_648L, result.TotalItems);
+        Assert.Equal(21_474_836.48m, result.TotalPrice);
+        Assert.Equal("Each cart product must have between 1 and 100 units.", result.CheckoutLimitMessage);
+        Assert.Equal(new[] { int.MaxValue, 1 }, result.Items.Select(item => item.Quantity));
     }
 
     private async Task AssertNoWritesAsync()

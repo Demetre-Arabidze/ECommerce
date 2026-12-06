@@ -4,8 +4,8 @@ import { SessionUser } from '../../../core/auth/auth.models';
 import { AuthService } from '../../../core/auth/auth.service';
 import { createShoppingState } from '../shopping-state';
 import { CartApi } from './cart-api';
-import { validCartQuantity } from './cart-quantity';
-import { CartDto } from './cart.models';
+import { cartQuantityLimits, validCartQuantity } from './cart-quantity';
+import { CartDto, CartItemDto } from './cart.models';
 
 @Injectable({ providedIn: 'root' })
 export class CartStore {
@@ -55,7 +55,7 @@ export class CartStore {
   }
 
   add(productId: number, quantity: number): void {
-    if (this.checkingOut() || !validCartQuantity(quantity)) return;
+    if (this.checkingOut() || !validCartQuantity(quantity, this.maximumAddition(productId))) return;
     this.resource.mutate({
       operation: 'add',
       productId,
@@ -70,7 +70,7 @@ export class CartStore {
       this.checkingOut() ||
       !item ||
       quantity === item.quantity ||
-      !validCartQuantity(quantity, item.availableStock)
+      !validCartQuantity(quantity, this.maximumQuantity(item))
     )
       return;
     this.resource.mutate({
@@ -79,6 +79,27 @@ export class CartStore {
       successMessage: 'Quantity updated.',
       write: () => this.api.update(itemId, { quantity }),
     });
+  }
+
+  maximumAddition(productId: number, stock?: number): number {
+    const cart = this.cart();
+    const item = cart?.items.find((line) => line.productId === productId);
+    if (cart?.checkoutLimitMessage || (!item && (cart?.items.length ?? 0) >= cartQuantityLimits.distinctProducts))
+      return 0;
+
+    const quantity = item?.quantity ?? 0;
+    return Math.max(0, Math.min(
+      (stock ?? item?.availableStock ?? cartQuantityLimits.unitsPerProduct) - quantity,
+      cartQuantityLimits.unitsPerProduct - quantity,
+      cartQuantityLimits.totalUnits - (cart?.totalItems ?? 0),
+    ));
+  }
+
+  maximumQuantity(item: CartItemDto): number {
+    const cart = this.cart();
+    const remaining = cartQuantityLimits.totalUnits - (cart?.totalItems ?? 0);
+    const allowed = cart?.checkoutLimitMessage ? item.quantity : item.quantity + Math.max(0, remaining);
+    return Math.min(item.availableStock, cartQuantityLimits.unitsPerProduct, allowed);
   }
 
   remove(itemId: number): void {

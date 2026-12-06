@@ -1,4 +1,4 @@
-﻿using ECommerce.Application.Contracts.Repositories;
+using ECommerce.Application.Contracts.Repositories;
 using ECommerce.Domain.Entities;
 using ECommerce.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -8,12 +8,9 @@ namespace ECommerce.Infrastructure.Repositories
     public class DiscountRepository
         : GenericRepository<Discount>, IDiscountRepository
     {
-        private readonly ApplicationDbContext _context;
-
         public DiscountRepository(ApplicationDbContext context)
             : base(context)
         {
-            _context = context;
         }
 
         // GET ALL DISCOUNTS

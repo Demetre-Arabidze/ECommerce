@@ -25,12 +25,13 @@ export class CartLine {
     return item.availableStock > 0 && (item.isAvailable || item.availableStock < item.quantity);
   });
   protected readonly validDraft = computed(() =>
-    validCartQuantity(this.draft() ?? 0, this.item().availableStock),
+    validCartQuantity(this.draft() ?? 0, this.maximum()),
   );
+  protected readonly maximum = computed(() => this.cart.maximumQuantity(this.item()));
 
   protected changeQuantity(quantity: number): void {
     const item = this.item();
-    if (!this.canChange() || !validCartQuantity(quantity, item.availableStock)) return;
+    if (!this.canChange() || !validCartQuantity(quantity, this.maximum())) return;
     this.cart.update(item.id, quantity);
   }
 }

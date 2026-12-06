@@ -20,7 +20,6 @@ namespace ECommerce.Application.Services
         private readonly IUnitOfWork _unitOfWork;
         private readonly IMapper _mapper;
         private readonly ICheckoutConfirmation _confirmation;
-        private const decimal MaxMoney = 9999999999999999.99m;
 
         public OrderService(
             IOrderRepository orderRepository,
@@ -57,7 +56,7 @@ namespace ECommerce.Application.Services
         {
             if (request.AddressId <= 0)
                 throw new BadRequestException("Invalid shipping address.");
-            if (request.ExpectedTotalAmount is not decimal expectedTotal || expectedTotal < 0m || expectedTotal > MaxMoney)
+            if (request.ExpectedTotalAmount is not decimal expectedTotal || expectedTotal < 0m || expectedTotal > CommerceLimits.MaxStoredMoney)
                 throw new BadRequestException("A valid non-negative expected total is required.");
             if (!Guid.TryParseExact(request.IdempotencyKey, "D", out var key) || key == Guid.Empty
                 || request.IdempotencyKey.Length != 36)
@@ -83,6 +82,9 @@ namespace ECommerce.Application.Services
                     order = previous;
                     return;
                 }
+
+                if (expectedTotal > CommerceLimits.MaxOrderSubtotal || decimal.Round(expectedTotal, 2) != expectedTotal)
+                    throw new BadRequestException("Expected order total must be within the order limit and in whole cents.");
 
                 ValidateSelection(request.AddressId, request.PaymentMethod);
                 var reviewedFingerprint = _confirmation.Validate(userId, request.ConfirmationToken);
@@ -167,12 +169,13 @@ namespace ECommerce.Application.Services
             var address = await _addressRepository.GetByUserAndIdAsync(userId, addressId)
                 ?? throw new NotFoundException("Shipping address not found.");
 
+            if (CommerceLimits.GetCartLimitMessage(cart.Items.Select(item => ((long)item.Quantity, item.Product.Price))) is { } message)
+                throw new BadRequestException(message);
+
             foreach (var item in cart.Items)
             {
                 if (item.Product.Status != ProductStatus.Active)
                     throw new ConflictException($"Product '{item.Product.Name}' is no longer available.");
-                if (item.Quantity <= 0)
-                    throw new BadRequestException("Invalid cart item quantity.");
                 if (item.Quantity > item.Product.Stock)
                     throw new ConflictException($"Insufficient stock for '{item.Product.Name}'.");
             }
@@ -186,8 +189,12 @@ namespace ECommerce.Application.Services
                 var price = prices[item.ProductId];
                 var line = new CheckoutLine(item.ProductId, item.Product.Name, item.Quantity, price.OriginalPrice,
                     price.FinalPrice, price.DiscountId, price.DiscountName, price.DiscountAmount);
-                if (line.TotalPrice > MaxMoney || subtotal > MaxMoney - line.TotalPrice)
-                    throw new BadRequestException("Order subtotal exceeds the allowed limit.");
+                if (line.UnitPrice is < 0m or > CommerceLimits.MaxProductPrice)
+                    throw new BadRequestException("A cart item has an invalid price.");
+                if (subtotal + line.TotalPrice > CommerceLimits.MaxOrderSubtotal)
+                    throw new BadRequestException(CommerceLimits.SubtotalLimitMessage);
+                if (line.UnitDiscountAmount < 0m || line.UnitDiscountAmount > line.UnitPrice)
+                    throw new BadRequestException("A cart item has an invalid discount.");
 
                 lines.Add(line);
                 subtotal += line.TotalPrice;
@@ -197,7 +204,7 @@ namespace ECommerce.Application.Services
             const decimal shipping = 0m;
             const decimal tax = 0m;
             var total = subtotal - discount + shipping + tax;
-            if (total > MaxMoney)
+            if (total < 0m || total > CommerceLimits.MaxOrderSubtotal)
                 throw new BadRequestException("Order total exceeds the allowed limit.");
 
             var snapshot = new OrderShippingAddressDto

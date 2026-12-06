@@ -1,4 +1,4 @@
-﻿using ECommerce.Application.Contracts.Repositories;
+using ECommerce.Application.Contracts.Repositories;
 using ECommerce.Domain.Entities;
 using ECommerce.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -7,12 +7,9 @@ namespace ECommerce.Infrastructure.Repositories
 {
     public class AddressRepository : GenericRepository<Address>, IAddressRepository
     {
-        private readonly ApplicationDbContext _context;
-
         public AddressRepository(ApplicationDbContext context)
             : base(context)
         {
-            _context = context;
         }
 
         // GET ALL CUSTOMER ADDRESSES

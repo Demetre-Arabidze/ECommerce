@@ -55,7 +55,7 @@
     </button>
     @if (active() && inStock() && available === 0) {
       <p class="hint" [attr.id]="mode === 'detail' ? 'product-quantity-help' : null">
-        All available stock is already in your cart.
+        {{ noQuantityMessage() }}
       </p>
     } @else if (mode === 'detail' && inStock() && !quantityValid()) {
       <p class="hint" id="product-quantity-help">Enter a whole number from 1 to {{ available }}.</p>

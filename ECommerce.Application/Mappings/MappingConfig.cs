@@ -115,7 +115,7 @@ namespace ECommerce.Application.Mappings
             // ORDER SUMMARY
             config.NewConfig<Order, OrderSummaryDto>()
                 .Map(dest => dest.TotalItems,
-                     src => src.Items.Sum(i => i.Quantity));
+                     src => src.Items.Sum(i => (long)i.Quantity));
 
             // PUBLIC PRODUCT REVIEWS
             config.NewConfig<ProductReview, ProductReviewDto>()

@@ -71,8 +71,7 @@
           </dl>
           @if (!cart.canCheckout) {
             <p class="checkout-blocked">
-              Update the quantities or remove unavailable items to make this cart eligible for
-              checkout.
+              {{ cart.checkoutLimitMessage ?? 'Update the quantities or remove unavailable items to make this cart eligible for checkout.' }}
             </p>
           }
           @if (cart.canCheckout && !store.busy()) {

@@ -20,7 +20,7 @@ namespace ECommerce.Application.DTOs.Orders
         public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.CashOnDelivery;
 
         [Required]
-        [Range(typeof(decimal), "0", "9999999999999999.99",
+        [Range(typeof(decimal), "0", CommerceLimits.MaxStoredMoneyText,
             ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)]
         public decimal? ExpectedTotalAmount { get; set; }
     }

@@ -139,7 +139,7 @@ public sealed class OrderServiceTests
         Assert.Equal((27, 2, 10, 3, true, true),
             (result.TotalCount, result.PageNumber, result.PageSize, result.TotalPages, result.HasPreviousPage, result.HasNextPage));
         var item = Assert.Single(result.Items);
-        Assert.Equal((OrderId, Customer, 2, 30m, OrderStatus.Delivered, PaymentStatus.Paid),
+        Assert.Equal((OrderId, Customer, 2L, 30m, OrderStatus.Delivered, PaymentStatus.Paid),
             (item.Id, item.UserId, item.TotalItems, item.TotalAmount, item.Status, item.PaymentStatus));
     }
 }
