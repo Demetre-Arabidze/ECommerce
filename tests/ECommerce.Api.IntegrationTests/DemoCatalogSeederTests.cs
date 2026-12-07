@@ -162,7 +162,7 @@ public sealed partial class DemoCatalogSeederTests
     }
 
     private static async Task<(int ExitCode, string Output)> RunCommandAsync(LocalDbDatabase database,
-        string environment = "Development", bool confirm = true, string command = "--seed-demo-catalog")
+        string environment = "Development", bool confirm = true, string command = "--seed-demo-catalog", string? workingDirectory = null)
     {
         await database.VerifyOwnershipAsync();
         var server = $@"(localdb)\{database.InstanceName}";
@@ -170,7 +170,8 @@ public sealed partial class DemoCatalogSeederTests
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            UseShellExecute = false
+            UseShellExecute = false,
+            WorkingDirectory = workingDirectory ?? Directory.GetCurrentDirectory()
         };
         start.Environment["DOTNET_ENVIRONMENT"] = environment;
         start.Environment["ASPNETCORE_ENVIRONMENT"] = environment;

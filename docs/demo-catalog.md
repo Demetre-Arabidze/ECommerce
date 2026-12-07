@@ -2,7 +2,7 @@
 
 The demo catalog adds six parent categories, 24 subcategories, and 72 electronics products, with three products per subcategory. It includes 66 active products and six inactive ones. Prices are illustrative GEL amounts, and descriptions are demo copy. The model names include discontinued products. [Lenovo ThinkCentre M70q Gen 4](https://psref.lenovo.com/Product/ThinkCentre/ThinkCentre_M70q_Gen_4) · [HyperX ChargePlay Duo for PS5](https://uk.hyperx.com/products/hyperx-chargeplay-duo-ps5-controller-charging-station?variant=42076299919516)
 
-The base command creates products with stock zero. The separate enrichment command adds opening inventory, specifications, and example discounts. Images are deferred.
+The base command creates products with stock zero. Separate commands add opening inventory, specifications, example discounts, and any approved local demo images.
 
 ## Confirm the target
 
@@ -88,3 +88,36 @@ The base command records ownership only for the rows it inserts. The ownership m
 Enrichment uses the shared inventory repository and skips stock when a product already has stock, a movement history, or edited minimum or status settings. Stock, movements, specifications, discounts, and the completion marker commit together. Existing specification names and discount names are preserved. The completion marker prevents subsequent reruns from replenishing stock, restoring deleted rows, or recreating promotions. It also preserves intentionally skipped records on rerun. Neither command starts the web host or email services, and demo stock changes suppress staff notifications.
 
 Exit `0` means enrichment applied without skips or was already applied. Exit `3` reports ownership or preservation skips, with any eligible writes committed together. Exit `1` indicates a failure to complete, and exit `2` indicates a rejected target or environment. For full examples, keep the seeding target disposable and apply enrichment immediately after base seeding.
+
+## Prepare approved local images
+
+The [demo image manifest](demo-image-manifest.json) lists all 72 products and 30 categories. It ships with 0 of 72 product galleries and 0 of 30 category images populated. Unmapped entries retain the storefront's existing placeholder behavior. Full coverage needs 72 primary product images and 30 category images. Additional product views are optional.
+
+1. Use your own photography or assets with permission to distribute them in this repository and demo. Record the source, rights holder, license or permission, and attribution requirements for each asset. Use the exact product model for product photos and relevant imagery for category tiles.
+2. Place approved JPEG (`.jpg` or `.jpeg`), PNG (`.png`), or WebP (`.webp`) files under `ECommerce.Client/public/demo-images/`. Use descriptive filenames with letters, digits, hyphens, or underscores. Subdirectories are allowed. Store the files directly in that tree. The command rejects symbolic links and junctions. Aim for 1200 × 1200 pixels for product photos and 1200 × 675 for category tiles. Keep consistent framing and compress images for the storefront.
+3. Keep the manifest identity keys as listed. Product keys use `parent/subcategory/product name`. Category keys use `parent` or `parent/subcategory`. Supply paths relative to `public/demo-images/`, with `/` as the separator. A product maps to an ordered array of files whose first entry is the primary. A category maps to one file. Leave products as `[]` and categories as `null` until their files are ready. If a mapped gallery file is missing, supply it and rerun to seed that gallery together.
+
+## Seed the approved images
+
+Run from the repository root after [confirming the target](#confirm-the-target) and [seeding the base catalog](#seed-the-confirmed-catalog). Inventory enrichment is optional. Use the same dedicated PowerShell session and reconfirm the explicit LocalDB target.
+
+```powershell
+$env:DOTNET_ENVIRONMENT = 'Development'
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+Write-Host "Selected image seed target: $demoServer/$demoCatalog"
+$demoConfirm = Read-Host 'Type the complete target exactly as displayed'
+dotnet run --project ECommerce_API -c Release --no-launch-profile -- --seed-demo-images --environment Development --server $demoServer --database $demoCatalog --confirm $demoConfirm
+$demoExit = $LASTEXITCODE
+Write-Host "Demo image seeder exit code: $demoExit"
+```
+
+The report shows ready mappings, missing files, inserted galleries and category images, preserved images, previously handled records, and any unverified identities. Exit `0` includes empty manifests, missing files, and safe reruns. Exit `3` reports unverified ownership or identity for a ready mapping. Exit `1` indicates a failed run and exit `2` a rejected target or environment.
+
+The command accepts only records owned by the base seeder with their expected identities. An existing product gallery or category image stays as entered and is marked handled. Successful mappings and their completion markers commit together using the existing category and product-image locks. Reruns leave handled records alone, including after staff edit or delete seeded images. Empty and missing-file mappings stay eligible for later completion. Leave a mapping empty if an image was removed before its first image-seeding run and should stay absent. Use the staff tools for any later edits to handled records.
+
+The stored URLs point to Angular's static assets at `http://localhost:4200/demo-images/`. Keep the approved files in `public/demo-images/` and serve the frontend at that origin. For the API, reuse the isolated content root and synthetic JWT settings in the [disposable startup guide](stable-mvp.md#start-with-a-disposable-database). Use the already confirmed `$demoServer` and `$demoCatalog` in its connection string and skip its database creation and migration steps. With frontend dependencies installed, run the following from a second terminal at the repository root and check a seeded product gallery and home page category tile against the manifest.
+
+```powershell
+Set-Location ECommerce.Client
+npm.cmd start -- --host localhost --port 4200
+```

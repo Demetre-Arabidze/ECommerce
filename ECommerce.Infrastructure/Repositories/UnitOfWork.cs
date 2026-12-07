@@ -92,7 +92,21 @@ namespace ECommerce.Infrastructure.Repositories
             }, IsolationLevel.Serializable, "NexoraCategoryHierarchy");
 
         public Task ExecuteProductImageMutationAsync(int productId, Func<Task> operation) =>
-            ExecuteContentionAwareAsync("Product image update", operation, IsolationLevel.ReadCommitted, $"NexoraProductImages:{productId}");
+            ExecuteContentionAwareAsync("Product image update", operation, IsolationLevel.ReadCommitted, ProductImageResource(productId));
+
+        internal async Task LockProductImagesForDemoAsync(int productId)
+        {
+            if (_context.Database.CurrentTransaction is null)
+                throw new InvalidOperationException("Demo image locking requires an active transaction.");
+
+            var status = await AcquireCustomerLockAsync(ProductImageResource(productId));
+            if (status is -1 or -3)
+                throw new ConflictException("Product images are busy. Retry demo image seeding shortly.");
+            if (status < 0)
+                throw new InvalidOperationException("The product image lock could not be acquired.");
+        }
+
+        private static string ProductImageResource(int productId) => $"NexoraProductImages:{productId}";
 
         private async Task ExecuteContentionAwareAsync(
             string operationName, Func<Task> operation, IsolationLevel isolationLevel, string? resource = null)

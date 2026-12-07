@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using ECommerce.Infrastructure.Data;
 using ECommerce.Infrastructure.Data.Seeder;
 using ECommerce.Infrastructure.Repositories;
@@ -12,22 +14,24 @@ internal static class DemoCatalogCommand
 {
     internal const string Name = "--seed-demo-catalog";
     internal const string EnrichmentName = "--enrich-demo-catalog";
+    internal const string ImageName = "--seed-demo-images";
 
     internal static bool IsCommand(string argument) =>
         argument.Equals(Name, StringComparison.OrdinalIgnoreCase) ||
-        argument.Equals(EnrichmentName, StringComparison.OrdinalIgnoreCase);
+        argument.Equals(EnrichmentName, StringComparison.OrdinalIgnoreCase) ||
+        argument.Equals(ImageName, StringComparison.OrdinalIgnoreCase);
 
     internal static async Task<int> RunAsync(string[] args)
     {
         if (args is not [var command, "--environment", "Development", "--server", var server, "--database", var database, "--confirm", var target]
-            || command is not (Name or EnrichmentName)
+            || command is not (Name or EnrichmentName or ImageName)
             || !server.StartsWith(@"(localdb)\", StringComparison.OrdinalIgnoreCase)
             || !IsSafeName(server[@"(localdb)\".Length..]) || !IsSafeName(database)
             || new[] { "master", "tempdb", "model", "msdb" }.Contains(database, StringComparer.OrdinalIgnoreCase)
             || !string.Equals(target, $"{server}/{database}", StringComparison.Ordinal)
             || !IsDevelopmentEnvironment("DOTNET_ENVIRONMENT") || !IsDevelopmentEnvironment("ASPNETCORE_ENVIRONMENT"))
         {
-            Console.Error.WriteLine("Use --seed-demo-catalog or --enrich-demo-catalog, followed by --environment Development --server <LocalDB alias> --database <catalog> --confirm <LocalDB alias>/<catalog>.");
+            Console.Error.WriteLine("Use --seed-demo-catalog, --enrich-demo-catalog or --seed-demo-images, followed by --environment Development --server <LocalDB alias> --database <catalog> --confirm <LocalDB alias>/<catalog>.");
             Console.Error.WriteLine("Both environment variables must be unset or Development. A non-system LocalDB catalog and exact confirmation are required.");
             return 2;
         }
@@ -44,6 +48,11 @@ internal static class DemoCatalogCommand
 
         try
         {
+            var images = command == ImageName
+                ? await DemoImageManifest.ReadAsync(Path.Combine("docs", "demo-image-manifest.json"),
+                    Path.Combine("ECommerce.Client", "public", "demo-images"))
+                : null;
+
             await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
                 .UseSqlServer(connection.ConnectionString).Options);
             await db.Database.OpenConnectionAsync();
@@ -65,6 +74,17 @@ internal static class DemoCatalogCommand
 
             Console.WriteLine($"Verified target {server}/{actualCatalog} ({knownMigrations.Length} migrations).");
             var unitOfWork = new UnitOfWork(db, NullLogger<UnitOfWork>.Instance);
+            if (images is not null)
+            {
+                Console.WriteLine($"Ready image mappings: {images.ReadyProducts}/{images.TotalProducts} products, {images.ReadyCategories}/{images.TotalCategories} categories.");
+                foreach (var missing in images.MissingFiles)
+                    Console.WriteLine($"  Missing asset: {missing}");
+                var report = await new DemoImageSeeder(db, unitOfWork).SeedAsync(images);
+                Console.WriteLine($"Images: {report.GalleriesCreated} product galleries, {report.ProductImagesCreated} product images, {report.CategoryImagesCreated} category images. {report.Preserved} preserved, {report.PreviouslyHandled} previously handled.");
+                foreach (var unmatched in report.Unmatched)
+                    Console.WriteLine($"  Unverified demo identity: {unmatched}");
+                return report.Unmatched.Count == 0 ? 0 : 3;
+            }
             if (command == EnrichmentName)
             {
                 var report = await new DemoCatalogEnricher(db, unitOfWork, TimeProvider.System).EnrichAsync();
@@ -84,6 +104,11 @@ internal static class DemoCatalogCommand
             Report("Categories", result.Categories);
             Report("Products", result.Products);
             return result.Categories.Conflicts.Count + result.Products.Conflicts.Count == 0 ? 0 : 3;
+        }
+        catch (Exception error) when (error is InvalidDataException or JsonException or ValidationException)
+        {
+            Console.Error.WriteLine($"Demo seed input is invalid. {error.Message}");
+            return 1;
         }
         catch (Exception error)
         {
