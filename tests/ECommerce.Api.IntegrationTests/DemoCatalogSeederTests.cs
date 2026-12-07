@@ -16,6 +16,24 @@ public sealed partial class DemoCatalogSeederTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task ExplicitCommandRejectsAnUnmigratedCatalog()
+    {
+        await using var database = new LocalDbDatabase();
+        await database.InitializeAsync();
+
+        var result = await RunCommandAsync(database);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("must have the complete migration history before seeding", result.Output);
+        await using var db = Open(database);
+        Assert.Empty(await db.Database.GetAppliedMigrationsAsync(Ct));
+        Assert.Null(await db.Database.SqlQueryRaw<string>("""
+            SELECT CONVERT(nvarchar(128), [name]) AS [Value] FROM sys.extended_properties
+            WHERE class = 0 AND name = N'NexoraDemoCatalogV1'
+            """).SingleOrDefaultAsync(Ct));
+    }
+
+    [Fact]
     public async Task ExplicitCommandVerifiesTargetAndSeedsOnlyTheCatalogThenSkipsOnRepeat()
     {
         await using var database = new LocalDbDatabase();

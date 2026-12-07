@@ -4,312 +4,152 @@ The demo catalog adds six parent categories, 24 subcategories, and 72 electronic
 
 The base command creates products with stock zero. Separate commands add opening inventory, specifications, example discounts, and any approved local demo images.
 
-## Persistent presentation database
+## Seed an existing local SQL Server Express development database
 
-Run these steps manually on Windows from the repository root. Use SQL Server Express LocalDB, ODBC `sqlcmd.exe`, .NET 10 with EF CLI 10.0.15, and the project's Node.js and npm versions. The setup puts the `NexoraDemo` database in a private LocalDB instance also named `NexoraDemo`. It leaves the original development database and project User Secrets in place. [LocalDB command reference](https://learn.microsoft.com/en-us/sql/tools/sqllocaldb-utility)
+Run these steps yourself from the repository root on Windows with .NET 10 and ODBC `sqlcmd.exe`. Use the existing development catalog and its local SQL Server **Express** instance. Stop the API and other writers before taking the backup. Use Windows authentication with permission to back up the catalog and manage its database-level extended properties. [SQL Server shared-memory connections](https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/logging-in-to-sql-server) · [Database-level extended properties](https://learn.microsoft.com/sql/relational-databases/system-stored-procedures/sp-addextendedproperty-transact-sql)
 
-### 1. Select and verify the presentation target
+### 1. Confirm the catalog and migration history
 
-Start a dedicated PowerShell terminal. Run this block on first setup and again in a new terminal when returning to the presentation. The instance and catalog together identify the target. The read-only verification function also checks a database marker created in step 2.
+Enter the instance name from your existing development configuration. For a default instance, press Enter for the instance name. Enter only the catalog name, without a connection string. The seeders accept `.`, `localhost`, or the current Windows computer name, optionally followed by `\Instance`. Their connections force shared memory and require it to be enabled on the instance. The SQL commands below also verify the instance, Express edition, and catalog before running each query. The certificate trust switch applies only to this local connection.
 
 ```powershell
 if (-not (Test-Path -LiteralPath 'ECommerce.slnx' -PathType Leaf)) {
     throw 'Run this from the Nexora repository root.'
 }
-$demoInstance = 'NexoraDemo'
-$demoCatalog = 'NexoraDemo'
-$demoServer = "(localdb)\$demoInstance"
-$demoRoot = Join-Path $env:LOCALAPPDATA 'Nexora\Presentation'
-$demoConfigRoot = Join-Path $demoRoot 'config'
-$demoConnection = "Server=$demoServer;Database=$demoCatalog;Integrated Security=True;Encrypt=True;TrustServerCertificate=True"
-$demoLatestMigration = '20261206181420_AddEmailOutbox'
-$demoEmailOff = @(
-    'Email:Enabled', 'EmailOutbox:Enabled', 'OrderNotifications:Enabled',
-    'PasswordChangeNotifications:Enabled', 'StaffNotifications:Enabled',
-    'StaffNotifications:NewOrderEnabled', 'StaffNotifications:LowStockEnabled',
-    'StaffNotifications:OutOfStockEnabled'
-)
-$demoMailArgs = @($demoEmailOff | ForEach-Object { "--$_=false" })
-
-$demoJwtBytes = New-Object byte[] 32
-$demoRng = [Security.Cryptography.RandomNumberGenerator]::Create()
-try {
-    $demoRng.GetBytes($demoJwtBytes)
-    $env:JwtSettings__Secret = [Convert]::ToBase64String($demoJwtBytes)
-} finally {
-    $demoRng.Dispose()
-    [Array]::Clear($demoJwtBytes, 0, $demoJwtBytes.Length)
+$demoInstance = Read-Host 'Existing local SQL Express instance name (for example SQLEXPRESS, or Enter for default)'
+$demoCatalog = Read-Host 'Existing development catalog name'
+if (($demoInstance -and $demoInstance -notmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$') -or
+    $demoCatalog -notmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$' -or
+    $demoCatalog -in @('master', 'tempdb', 'model', 'msdb')) {
+    throw 'Use a local instance name and a non-system catalog name.'
 }
+$demoMachine = $env:COMPUTERNAME
+if ($demoMachine -notmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$') {
+    throw 'Could not identify the local Windows computer.'
+}
+$demoServer = if ($demoInstance) { ".\$demoInstance" } else { '.' }
+$demoSqlServer = if ($demoInstance) { "lpc:$demoMachine\$demoInstance" } else { "lpc:$demoMachine" }
+$demoInstanceTag = if ($demoInstance) { $demoInstance } else { 'MSSQLSERVER' }
+$demoApproval = "Development:$demoMachine\$demoInstanceTag/$demoCatalog"
 
-$demoGuard = @'
-IF DB_NAME() <> N'NexoraDemo' OR ISNULL(CONVERT(int, SERVERPROPERTY('IsLocalDB')), 0) <> 1
-    OR NOT EXISTS (
-        SELECT 1 FROM sys.extended_properties
-        WHERE class = 0 AND name = N'NexoraPresentation'
-          AND CONVERT(nvarchar(40), value) = N'NexoraDemo'
-    )
-    THROW 51020, 'Expected the marked presentation LocalDB database.', 1;
-'@
+$demoGuard = @"
+SET NOCOUNT ON;
+IF DB_NAME() <> N'$demoCatalog'
+   OR ISNULL(CONVERT(int, SERVERPROPERTY('IsLocalDB')), -1) <> 0
+   OR ISNULL(CONVERT(int, SERVERPROPERTY('EngineEdition')), -1) <> 4
+   OR ISNULL(CONVERT(nvarchar(128), SERVERPROPERTY('ComputerNamePhysicalNetBIOS')), N'') <> N'$demoMachine'
+   OR ISNULL(CONVERT(nvarchar(128), SERVERPROPERTY('InstanceName')), N'MSSQLSERVER') <> N'$demoInstanceTag'
+   OR ISNULL(CONVERT(nvarchar(40), CONNECTIONPROPERTY('net_transport')), N'') <> N'Shared memory'
+    THROW 51020, 'The connection did not match the selected local SQL Server Express target.', 1;
+"@
 
 function Invoke-NexoraDemoSql([string]$Query) {
-    sqlcmd.exe -S $demoServer -d $demoCatalog -E -C -b -X -x -Q "$demoGuard`n$Query"
-    if ($LASTEXITCODE -ne 0) { throw 'Presentation SQL failed. Check the target before continuing.' }
+    sqlcmd.exe -S $demoSqlServer -d $demoCatalog -E -C -b -X -x -Q ($demoGuard + [Environment]::NewLine + $Query)
+    if ($LASTEXITCODE -ne 0) { throw 'SQL verification or execution failed. Check the target before continuing.' }
 }
 
-$demoVerify = @"
-IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 11
-    OR (SELECT MAX(MigrationId) FROM dbo.__EFMigrationsHistory) <> N'$demoLatestMigration'
-    THROW 51021, 'Expected all eleven presentation migrations.', 1;
-SELECT SERVERPROPERTY('ServerName') AS ServerName, SERVERPROPERTY('IsLocalDB') AS IsLocalDB, DB_NAME() AS Catalog;
-SELECT MigrationId FROM dbo.__EFMigrationsHistory ORDER BY MigrationId;
-"@
+Invoke-NexoraDemoSql "SELECT SERVERPROPERTY('ServerName') AS ServerName, SERVERPROPERTY('Edition') AS Edition, DB_NAME() AS Catalog;"
+
+$demoExpected = @(Get-ChildItem ECommerce.Infrastructure/Data/Migrations -File |
+    Where-Object { $_.Name -match '^\d{14}_.+\.cs$' -and $_.Name -notlike '*.Designer.cs' } |
+    Sort-Object Name | ForEach-Object { $_.BaseName })
+$demoHistory = @(sqlcmd.exe -S $demoSqlServer -d $demoCatalog -E -C -b -X -x -h -1 -W -Q (
+    $demoGuard + [Environment]::NewLine + 'SELECT MigrationId FROM dbo.__EFMigrationsHistory ORDER BY MigrationId;'))
+if ($LASTEXITCODE -ne 0) { throw 'Could not read the target migration history.' }
+$demoApplied = @($demoHistory | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($demoExpected.Count -ne 11 -or $demoExpected[-1] -cne '20261206181420_AddEmailOutbox' -or
+    ($demoApplied -join '|') -cne ($demoExpected -join '|')) {
+    throw 'Expected all eleven migrations from this checkpoint. Stop and review the migration history.'
+}
+$demoApplied
 ```
 
-### 2. Create the private instance and database once
+Check that the displayed instance and catalog match the development database you intend to enrich. The history must match all eleven migrations through `20261206181420_AddEmailOutbox`. If it differs, stop. Review the upgrade separately with a verified backup and rerun these checks after approval. The seeders never apply migrations.
 
-If the instance already exists from a previous setup, use `SqlLocalDB.exe info NexoraDemo` and `Invoke-NexoraDemoSql $demoVerify` to verify it, then resume at the required step. If verification fails, inspect the target before proceeding. The creation block stops when a named instance already exists.
+### 2. Back up the confirmed catalog
 
-```powershell
-$demoInstances = @(SqlLocalDB.exe info)
-if ($LASTEXITCODE -ne 0 -or $demoInstances -contains $demoInstance) {
-    throw 'The instance already exists or LocalDB could not list instances.'
-}
-if ((Read-Host "Type $demoServer/$demoCatalog to create the presentation database") -cne "$demoServer/$demoCatalog") {
-    throw 'Creation cancelled.'
-}
-SqlLocalDB.exe create $demoInstance -s
-if ($LASTEXITCODE -ne 0) { throw 'Could not create and start the private instance.' }
-SqlLocalDB.exe info $demoInstance
-if ($LASTEXITCODE -ne 0) { throw 'Could not verify the private instance.' }
-
-$demoCreate = @'
-IF DB_NAME() <> N'master' OR ISNULL(CONVERT(int, SERVERPROPERTY('IsLocalDB')), 0) <> 1
-    OR EXISTS (SELECT 1 FROM sys.databases WHERE database_id > 4)
-    THROW 51022, 'Expected a fresh private LocalDB instance.', 1;
-EXEC(N'CREATE DATABASE [NexoraDemo]');
-'@
-sqlcmd.exe -S $demoServer -d master -E -C -b -X -x -Q $demoCreate
-if ($LASTEXITCODE -ne 0) { throw 'Could not create NexoraDemo.' }
-
-$demoMark = @'
-IF DB_NAME() <> N'NexoraDemo' OR ISNULL(CONVERT(int, SERVERPROPERTY('IsLocalDB')), 0) <> 1
-    THROW 51023, 'Unexpected presentation database target.', 1;
-EXEC sys.sp_addextendedproperty @name=N'NexoraPresentation', @value=N'NexoraDemo';
-'@
-sqlcmd.exe -S $demoServer -d $demoCatalog -E -C -b -X -x -Q $demoMark
-if ($LASTEXITCODE -ne 0) { throw 'Could not mark NexoraDemo.' }
-Invoke-NexoraDemoSql "SELECT SERVERPROPERTY('ServerName') AS ServerName, SERVERPROPERTY('IsLocalDB') AS IsLocalDB, DB_NAME() AS Catalog;"
-```
-
-### 3. Save the local profile and apply all eleven migrations
-
-The local profile lives outside the repository and contains only a Windows-authenticated connection string and settings. Keep the original `ConnectionStrings:DefaultConnection`, JWT settings, and any existing Admin settings in the project's User Secrets. Normal presentation startup uses `NexoraPresentation`, which omits the project's Development settings and User Secrets. The Admin bootstrap below temporarily uses `Development` with explicit overrides. User Secrets are shared by Development runs of this project. [ASP.NET Core User Secrets and configuration precedence](https://learn.microsoft.com/en-us/aspnet/core/security/app-secrets?view=aspnetcore-10.0)
+Choose an existing private backup folder outside the repository, writable by the SQL Server service account. Confirm the same target again. The following generates a unique filename, takes a copy-only backup, and verifies its checksums. Keep the backup private because it contains the existing database, including account data and password hashes. [SQL Server copy-only backups](https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/copy-only-backups-sql-server) · [Backup checksums](https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/enable-or-disable-backup-checksums-during-backup-or-restore-sql-server)
 
 ```powershell
-$demoProfile = [ordered]@{
-    'ConnectionStrings:DefaultConnection' = $demoConnection
-    'JwtSettings:Issuer' = 'NexoraPresentation'
-    'JwtSettings:Audience' = 'NexoraPresentationBrowser'
-    'JwtSettings:AccessTokenExpiryMinutes' = 30
-    'EmailTemplates:ApplicationBaseUrl' = 'http://localhost:4200'
+if ((Read-Host "Type $demoServer/$demoCatalog to back up the development catalog") -cne "$demoServer/$demoCatalog") {
+    throw 'Backup cancelled.'
 }
-foreach ($demoKeyName in $demoEmailOff) { $demoProfile[$demoKeyName] = $false }
-New-Item -ItemType Directory -Path $demoConfigRoot -Force -ErrorAction Stop | Out-Null
-$demoProfile | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $demoConfigRoot 'appsettings.json') -Encoding UTF8 -ErrorAction Stop
-
+$demoBackupFolder = Read-Host 'Absolute path to the private local backup folder (for example C:\SqlBackups)'
+if ($demoBackupFolder -notmatch '^[A-Za-z]:\\' -or -not (Test-Path -LiteralPath $demoBackupFolder -PathType Container)) {
+    throw 'Choose an existing absolute local folder outside the repository.'
+}
+$demoBackupFolder = (Resolve-Path -LiteralPath $demoBackupFolder -ErrorAction Stop).ProviderPath
+$demoBackup = Join-Path $demoBackupFolder "$demoCatalog-before-demo-$([guid]::NewGuid().ToString('N')).bak"
+$demoBackupSql = $demoBackup.Replace("'", "''")
 Invoke-NexoraDemoSql @"
-IF OBJECT_ID(N'dbo.__EFMigrationsHistory') IS NOT NULL
-    EXEC(N'IF EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId > N''$demoLatestMigration'')
-        THROW 51024, ''Found a newer migration. Stop and review before upgrading.'', 1;');
+BACKUP DATABASE [$demoCatalog] TO DISK = N'$demoBackupSql' WITH COPY_ONLY, CHECKSUM, STATS = 10;
+RESTORE VERIFYONLY FROM DISK = N'$demoBackupSql' WITH CHECKSUM;
 "@
-$env:DOTNET_ENVIRONMENT = 'NexoraPresentation'
-$env:ASPNETCORE_ENVIRONMENT = 'NexoraPresentation'
-dotnet ef database update $demoLatestMigration --project ECommerce.Infrastructure --startup-project ECommerce_API --context ApplicationDbContext --connection $demoConnection -- --environment NexoraPresentation --contentRoot $demoConfigRoot --ConnectionStrings:DefaultConnection $demoConnection @demoMailArgs
-if ($LASTEXITCODE -ne 0) { throw 'Presentation migration failed.' }
-Invoke-NexoraDemoSql $demoVerify
+Write-Host "Backup verified at $demoBackup"
 ```
 
-Expect eleven history entries from `20261114125446_InitialCreate` through `20261206181420_AddEmailOutbox`. The SQL and EF commands use the same explicit LocalDB target. The certificate trust option applies to this local SQL connection. [EF Core database update reference](https://learn.microsoft.com/en-us/ef/core/cli/dotnet#dotnet-ef-database-update)
+### 3. Approve the confirmed development catalog
 
-### 4. Seed and verify the dataset
-
-Run both commands from the same terminal. The CLI checks Development mode, exact confirmation, the connected LocalDB catalog, and complete EF migration history. It exits before web hosting, Identity startup, and email services. [Seeder reports and conflict handling](#seed-the-confirmed-catalog)
+The Express seeders require a database-level `NexoraDemoSeedTargetV1` approval whose value identifies this computer, instance, and catalog as a Development target. Add it only after confirming that this database is used for development. Keep production databases and copies of production data out of this workflow. The approval is bound to the named target, so restoring the database under another name or onto another instance does not carry the approval over. LocalDB keeps its existing verification rules and needs no approval property.
 
 ```powershell
-Invoke-NexoraDemoSql $demoVerify
+if ((Read-Host "Type $demoServer/$demoCatalog to approve this catalog for development seeding") -cne "$demoServer/$demoCatalog") {
+    throw 'Development approval cancelled.'
+}
+Invoke-NexoraDemoSql @"
+IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 0 AND name = N'NexoraDemoSeedTargetV1')
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM sys.extended_properties WHERE class = 0 AND name = N'NexoraDemoSeedTargetV1'
+          AND CONVERT(nvarchar(512), [value]) = N'$demoApproval'
+    )
+        THROW 51021, 'The existing Development approval belongs to a different target.', 1;
+END
+ELSE
+    EXEC sys.sp_addextendedproperty @name=N'NexoraDemoSeedTargetV1', @value=N'$demoApproval';
+"@
+```
+
+### 4. Run base seeding and enrichment
+
+Run the base command first and review its report before running enrichment. Existing rows remain outside demo ownership, even if their names match. The [baseline dataset counts](#enrich-the-same-confirmed-catalog) describe an empty catalog. Use the command reports to check what was added to an existing one. The commands never start the web API, SMTP, or the outbox worker.
+
+```powershell
 $env:DOTNET_ENVIRONMENT = 'Development'
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
 
-foreach ($demoCommand in '--seed-demo-catalog', '--enrich-demo-catalog') {
+function Invoke-NexoraDemoSeed([ValidateSet('--seed-demo-catalog', '--enrich-demo-catalog')][string]$demoCommand) {
     $demoConfirm = Read-Host "Type $demoServer/$demoCatalog for $demoCommand"
     if ($demoConfirm -cne "$demoServer/$demoCatalog") { throw 'Seeding cancelled.' }
     dotnet run --project ECommerce_API -c Release --no-launch-profile -- $demoCommand --environment Development --server $demoServer --database $demoCatalog --confirm $demoConfirm
-    if ($LASTEXITCODE -ne 0) { throw "$demoCommand reported exit code $LASTEXITCODE. Review its report before proceeding." }
+    $demoExit = $LASTEXITCODE
+    if ($demoExit -notin @(0, 3)) { throw "$demoCommand returned $demoExit. Review its report." }
+    Write-Host "$demoCommand returned $demoExit"
 }
+Invoke-NexoraDemoSeed '--seed-demo-catalog'
 ```
 
-The fresh dataset has **30 categories** (6 roots, 24 subcategories), **72 products** (66 active, 6 inactive), **58 opening stock movements**, **432 specifications** (6 per product), and **5 discounts**. Among active products, 43 have healthy stock, 15 are at the low-stock threshold, and 8 are out of stock. All six inactive products start at zero. Discount windows are set relative to the first successful enrichment in UTC. They continue to age in this persistent database and reruns leave them as entered.
+If the base command exits with code 3, review the listed conflicts first. Eligible writes may already have committed. Run enrichment once you're satisfied that it should proceed for the owned records that were inserted.
 
 ```powershell
-Invoke-NexoraDemoSql @'
-SELECT COUNT(*) AS Categories,
-       COUNT(CASE WHEN ParentId IS NULL THEN 1 END) AS Roots,
-       COUNT(CASE WHEN ParentId IS NOT NULL THEN 1 END) AS Subcategories,
-       COUNT(ImageUrl) AS CategoryImages FROM dbo.Categories;
-SELECT COUNT(*) AS Products,
-       COUNT(CASE WHEN Status = 1 THEN 1 END) AS Active,
-       COUNT(CASE WHEN Status = 2 THEN 1 END) AS Inactive,
-       COUNT(CASE WHEN Status = 1 AND Stock > MinimumStock THEN 1 END) AS Healthy,
-       COUNT(CASE WHEN Status = 1 AND Stock > 0 AND Stock <= MinimumStock THEN 1 END) AS Low,
-       COUNT(CASE WHEN Status = 1 AND Stock = 0 THEN 1 END) AS OutOfStock,
-       COUNT(CASE WHEN Status = 2 AND Stock = 0 THEN 1 END) AS InactiveAtZero FROM dbo.Products;
-SELECT COUNT(*) AS Movements,
-       COUNT(CASE WHEN Type = 1 AND PreviousStock = 0 AND PerformedByUserId IS NULL THEN 1 END) AS OpeningStockIn
-FROM dbo.StockMovements;
-SELECT COUNT(*) AS Specifications, COUNT(DISTINCT ProductId) AS SpecifiedProducts FROM dbo.ProductSpecifications;
-SELECT COUNT(*) AS Discounts FROM dbo.Discounts;
-SELECT Name, ProductId, CategoryId, Type, Value, StartDate, EndDate, IsActive FROM dbo.Discounts ORDER BY Id;
-SELECT COUNT(*) AS ProductImages, COUNT(DISTINCT CASE WHEN IsPrimary = 1 THEN ProductId END) AS ProductGalleries
-FROM dbo.ProductImages;
-SELECT COUNT(*) AS OutboxMessages FROM dbo.OutboxMessages;
-'@
+Invoke-NexoraDemoSeed '--enrich-demo-catalog'
 ```
 
-Before approved images are added, both image queries show zero images. Outbox messages should also be zero. For images later, [prepare approved assets](#prepare-approved-local-images), verify this same target with `Invoke-NexoraDemoSql $demoVerify`, then run the [image command](#seed-the-approved-images). Running it with the initially empty manifest returns before writing any image rows or completion markers. New ready mappings stay eligible even after other galleries have been seeded. Existing integration coverage verifies a previously incomplete gallery is added once its file arrives, while previously handled deletions stay deleted. [Image seeder regression](../tests/ECommerce.Api.IntegrationTests/DemoImageSeederTests.cs)
+An enrichment exit code of 3 reports records preserved or skipped during enrichment. Use the detailed report to review those records before deciding on any manual changes.
 
-### 5. Bootstrap Admin and start the apps
-
-Use the documented localhost URLs. Stop any existing API on port 7069 before switching targets. If HTTPS is untrusted, run `dotnet dev-certs https --trust`. Define this launcher in the dedicated terminal after step 1. It verifies the target and forces all eight email switches off, including SMTP and the outbox, even if other values are inherited. Step 1 generates a separate JWT signing secret for the presentation terminal. Reopening the terminal requires a fresh login. The Admin account and all demo data persist in the database.
+When approved image files are available, keep the selected Express target and use the [image command](#seed-the-approved-images). An empty image manifest writes no completion markers, so you can fill it in later. You can revoke Express seeding approval after the run and add it back for a later image run. The following removes only the authorization property. Keep the separate ownership and image completion properties.
 
 ```powershell
-SqlLocalDB.exe start $demoInstance
-if ($LASTEXITCODE -ne 0) { throw 'Could not start the presentation instance.' }
-
-function Start-NexoraDemoApi([string]$RunEnvironment = 'NexoraPresentation') {
-    Invoke-NexoraDemoSql $demoVerify
-    if (-not (Test-Path -LiteralPath (Join-Path $demoConfigRoot 'appsettings.json') -PathType Leaf)) {
-        throw 'Create the local presentation profile in step 3 first.'
-    }
-    $env:DOTNET_ENVIRONMENT = $RunEnvironment
-    $env:ASPNETCORE_ENVIRONMENT = $RunEnvironment
-    dotnet run --project ECommerce_API -c Release --no-launch-profile -- --environment $RunEnvironment --contentRoot $demoConfigRoot --urls 'https://localhost:7069' --ConnectionStrings:DefaultConnection $demoConnection --JwtSettings:Issuer=NexoraPresentation --JwtSettings:Audience=NexoraPresentationBrowser --JwtSettings:AccessTokenExpiryMinutes=30 --EmailTemplates:ApplicationBaseUrl=http://localhost:4200 @demoMailArgs
-}
-```
-
-On the first run, choose a unique synthetic Admin email (such as `admin@nexora-demo.example.test`) and a password from your password manager with at least eight characters, an uppercase letter, a lowercase letter, and a digit. The hidden input is passed only to the bootstrap process. Identity creates the account with a password hash and assigns the existing `Admin` role. An email that belongs to a non-Admin account will be rejected. An existing Admin's password is preserved. [Development Admin seeder](../ECommerce.Infrastructure/Data/Seeder/AdminSeeder.cs)
-
-```powershell
-$demoAdminEmail = Read-Host 'Synthetic presentation Admin email'
-$demoAdminPassword = Read-Host 'Presentation Admin password' -AsSecureString
-try {
-    if ([string]::IsNullOrWhiteSpace($demoAdminEmail) -or $demoAdminPassword.Length -lt 8) {
-        throw 'A synthetic email and a password of at least eight characters are required.'
-    }
-    $env:SeedAdmin__Email = $demoAdminEmail.Trim()
-    $env:SeedAdmin__Password = [System.Net.NetworkCredential]::new('', $demoAdminPassword).Password
-    Start-NexoraDemoApi 'Development'
-} finally {
-    Remove-Item Env:\SeedAdmin__Email, Env:\SeedAdmin__Password -ErrorAction SilentlyContinue
-    $demoAdminPassword.Dispose()
-}
-```
-
-When the API reports it is listening, stop the bootstrap run with **Ctrl+C** and start the normal presentation API in the dedicated terminal. If the terminal closed, rerun step 1 and the launcher definition first.
-
-```powershell
-Start-NexoraDemoApi
-```
-
-In a second terminal at the repository root, install the locked frontend dependencies if needed and start Angular.
-
-```powershell
-Set-Location ECommerce.Client
-npm.cmd ci
-if ($LASTEXITCODE -ne 0) { throw 'Angular dependency installation failed.' }
-npm.cmd start -- --host localhost --port 4200
-```
-
-Check the [public API](https://localhost:7069/api/categories) and [storefront](http://localhost:4200). Sign in as the presentation Admin and open the [staff dashboard](http://localhost:4200/staff/dashboard). Confirm the dashboard and catalog reflect this presentation database. Keep delivery and notification settings off for the presentation.
-
-### Switch back to original development
-
-Sign out in Angular, stop the presentation API with **Ctrl+C**, and close its dedicated terminal to discard its process settings. Open a fresh terminal that does not inherit presentation settings. Run the original Development API using its existing User Secrets and development configuration. Keep Angular at the same origin and sign in with the account for the database you selected.
-
-```powershell
-$env:DOTNET_ENVIRONMENT = 'Development'
-$env:ASPNETCORE_ENVIRONMENT = 'Development'
-dotnet run --project ECommerce_API --no-launch-profile -- --urls 'https://localhost:7069'
-```
-
-To switch back to the presentation, stop the original API and sign out, then use step 1 and the launcher from step 5 in a dedicated terminal. The databases and their accounts are independent. The persistent presentation database keeps its data when the API or LocalDB stops.
-
-### Back up and restore the presentation database
-
-Stop the presentation API before taking a demo snapshot. Backups may contain account data and password hashes. Keep them in a private folder outside the repository. The backup preserves the presentation marker, migrations, demo ownership and image completion state, and database changes. Back up approved image files and the manifest separately. [SQL Server copy-only backup](https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/copy-only-backups-sql-server)
-
-```powershell
-Invoke-NexoraDemoSql $demoVerify
-$demoBackupRoot = Join-Path $demoRoot 'backups'
-New-Item -ItemType Directory -Path $demoBackupRoot -Force -ErrorAction Stop | Out-Null
-$demoBackup = Join-Path $demoBackupRoot "NexoraDemo-$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
-if (Test-Path -LiteralPath $demoBackup) { throw 'Backup destination already exists.' }
-$demoBackupSql = $demoBackup.Replace("'", "''")
 Invoke-NexoraDemoSql @"
-BACKUP DATABASE [NexoraDemo] TO DISK = N'$demoBackupSql' WITH COPY_ONLY, CHECKSUM, STATS = 10;
-RESTORE VERIFYONLY FROM DISK = N'$demoBackupSql' WITH CHECKSUM;
+IF EXISTS (
+    SELECT 1 FROM sys.extended_properties WHERE class = 0 AND name = N'NexoraDemoSeedTargetV1'
+      AND CONVERT(nvarchar(512), [value]) = N'$demoApproval'
+)
+    EXEC sys.sp_dropextendedproperty @name=N'NexoraDemoSeedTargetV1';
 "@
-Write-Host "Verified backup file $demoBackup"
 ```
 
-Restore to a fresh `NexoraDemoRestore` instance for recovery or verification. Use a trusted backup from the previous block and the same or a compatible newer LocalDB version. Keep the original presentation database available while checking the copy. The restore command uses new file paths and no overwrite option. [Restore a SQL Server database to new file paths](https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/restore-a-database-to-a-new-location-sql-server)
-
-```powershell
-$demoBackup = (Resolve-Path -LiteralPath (Read-Host 'Full path to the verified NexoraDemo .bak file') -ErrorAction Stop).Path
-if ([IO.Path]::GetExtension($demoBackup) -ine '.bak') { throw 'Choose a .bak file.' }
-$demoBackupSql = $demoBackup.Replace("'", "''")
-$demoRestoreServer = '(localdb)\NexoraDemoRestore'
-$demoInstances = @(SqlLocalDB.exe info)
-if ($LASTEXITCODE -ne 0 -or $demoInstances -contains 'NexoraDemoRestore') {
-    throw 'Use a fresh NexoraDemoRestore instance.'
-}
-SqlLocalDB.exe create NexoraDemoRestore -s
-if ($LASTEXITCODE -ne 0) { throw 'Could not start the restore instance.' }
-sqlcmd.exe -S $demoRestoreServer -d master -E -C -b -X -x -Q "RESTORE FILELISTONLY FROM DISK = N'$demoBackupSql';"
-if ($LASTEXITCODE -ne 0) { throw 'Could not read the backup file list.' }
-
-# Use the LogicalName values from the single data row (D) and single log row (L).
-$demoDataName = Read-Host 'Logical data file name'
-$demoLogName = Read-Host 'Logical log file name'
-if (-not $demoDataName -or -not $demoLogName -or $demoDataName -eq $demoLogName) {
-    throw 'Enter the two distinct logical file names shown above.'
-}
-$demoDataNameSql = $demoDataName.Replace("'", "''")
-$demoLogNameSql = $demoLogName.Replace("'", "''")
-$demoRestoreRoot = Join-Path $demoRoot 'restored-data'
-New-Item -ItemType Directory -Path $demoRestoreRoot -ErrorAction Stop | Out-Null
-$demoDataFile = (Join-Path $demoRestoreRoot 'NexoraDemo.mdf').Replace("'", "''")
-$demoLogFile = (Join-Path $demoRestoreRoot 'NexoraDemo_log.ldf').Replace("'", "''")
-$demoMove = "MOVE N'$demoDataNameSql' TO N'$demoDataFile', MOVE N'$demoLogNameSql' TO N'$demoLogFile'"
-if ((Read-Host 'Type (localdb)\NexoraDemoRestore/NexoraDemo to restore the copy') -cne "$demoRestoreServer/NexoraDemo") {
-    throw 'Restore cancelled.'
-}
-
-$demoRestoreSql = @"
-IF DB_NAME() <> N'master' OR ISNULL(CONVERT(int, SERVERPROPERTY('IsLocalDB')), 0) <> 1
-    OR EXISTS (SELECT 1 FROM sys.databases WHERE database_id > 4)
-    THROW 51025, 'Expected the fresh private restore instance.', 1;
-RESTORE VERIFYONLY FROM DISK = N'$demoBackupSql' WITH CHECKSUM, $demoMove;
-RESTORE DATABASE [NexoraDemo] FROM DISK = N'$demoBackupSql' WITH CHECKSUM, RECOVERY, $demoMove;
-"@
-sqlcmd.exe -S $demoRestoreServer -d master -E -C -b -X -x -Q $demoRestoreSql
-if ($LASTEXITCODE -ne 0) { throw 'Could not restore the copy.' }
-sqlcmd.exe -S $demoRestoreServer -d NexoraDemo -E -C -b -X -x -Q "$demoGuard`n$demoVerify`nDBCC CHECKDB (N'NexoraDemo') WITH NO_INFOMSGS;"
-if ($LASTEXITCODE -ne 0) { throw 'Restored database verification failed.' }
-```
-
-Before using the restored copy, run the dataset verification in step 4 against it and compare with the expected snapshot. To use the copy as the presentation target, stop the API and repeat step 1 with `$demoInstance = 'NexoraDemoRestore'`. Rewrite the local profile using the first block of step 3 through `Set-Content`, then use the normal launcher from step 5. The backup already contains the schema, seed state, and Admin account present at the time of backup.
-
-## Confirm the target
+## Confirm a LocalDB target
 
 Run from the repository root on Windows with .NET 10 and SQL Server Express LocalDB. Select an approved, existing LocalDB catalog with the complete migration history. For a disposable target, the [email acceptance guide](email-integration-acceptance.md#1-create-the-disposable-environment) shows how to create a named instance and catalog and apply the migrations. Use its database steps and stop before launching the API. For a development catalog you intend to keep, take an approved backup before writing.
 
@@ -404,7 +244,7 @@ The [demo image manifest](demo-image-manifest.json) lists all 72 products and 30
 
 ## Seed the approved images
 
-Run from the repository root after [confirming the target](#confirm-the-target) and [seeding the base catalog](#seed-the-confirmed-catalog). Inventory enrichment is optional. Use the same dedicated PowerShell session and reconfirm the explicit LocalDB target.
+Run from the repository root after confirming and seeding the [Express development target](#seed-an-existing-local-sql-server-express-development-database) or [LocalDB target](#confirm-a-localdb-target). Inventory enrichment is optional. Use the same dedicated PowerShell session and reconfirm the target. For Express, repeat the migration check and renew development approval if you revoked it.
 
 ```powershell
 $env:DOTNET_ENVIRONMENT = 'Development'
@@ -420,7 +260,7 @@ The report shows ready mappings, missing files, inserted galleries and category 
 
 The command accepts only records owned by the base seeder with their expected identities. An existing product gallery or category image stays as entered and is marked handled. Successful mappings and their completion markers commit together using the existing category and product-image locks. Reruns leave handled records alone, including after staff edit or delete seeded images. Empty and missing-file mappings stay eligible for later completion. Leave a mapping empty if an image was removed before its first image-seeding run and should stay absent. Use the staff tools for any later edits to handled records.
 
-The stored URLs point to Angular's static assets at `http://localhost:4200/demo-images/`. Keep the approved files in `public/demo-images/` and serve the frontend at that origin. For the API, reuse the isolated content root and synthetic JWT settings in the [disposable startup guide](stable-mvp.md#start-with-a-disposable-database). Use the already confirmed `$demoServer` and `$demoCatalog` in its connection string and skip its database creation and migration steps. With frontend dependencies installed, run the following from a second terminal at the repository root and check a seeded product gallery and home page category tile against the manifest.
+The stored URLs point to Angular's static assets at `http://localhost:4200/demo-images/`. Keep the approved files in `public/demo-images/` and serve the frontend at that origin. For an existing development database, start the API using its usual development configuration. For a disposable LocalDB target, reuse the isolated content root and synthetic JWT settings in the [disposable startup guide](stable-mvp.md#start-with-a-disposable-database). Use the already confirmed `$demoServer` and `$demoCatalog` and skip the guide's database creation and migrations. With frontend dependencies installed, run the following from a second terminal at the repository root and check a seeded product gallery and home page category tile against the manifest.
 
 ```powershell
 Set-Location ECommerce.Client

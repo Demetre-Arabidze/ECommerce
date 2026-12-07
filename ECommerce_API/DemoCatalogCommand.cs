@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using ECommerce.Infrastructure.Data;
@@ -23,23 +22,20 @@ internal static class DemoCatalogCommand
 
     internal static async Task<int> RunAsync(string[] args)
     {
-        if (args is not [var command, "--environment", "Development", "--server", var server, "--database", var database, "--confirm", var target]
+        if (args is not [var command, "--environment", "Development", "--server", var server, "--database", var database, "--confirm", var confirmation]
             || command is not (Name or EnrichmentName or ImageName)
-            || !server.StartsWith(@"(localdb)\", StringComparison.OrdinalIgnoreCase)
-            || !IsSafeName(server[@"(localdb)\".Length..]) || !IsSafeName(database)
-            || new[] { "master", "tempdb", "model", "msdb" }.Contains(database, StringComparer.OrdinalIgnoreCase)
-            || !string.Equals(target, $"{server}/{database}", StringComparison.Ordinal)
-            || !IsDevelopmentEnvironment("DOTNET_ENVIRONMENT") || !IsDevelopmentEnvironment("ASPNETCORE_ENVIRONMENT"))
+            || !IsDevelopmentEnvironment("DOTNET_ENVIRONMENT") || !IsDevelopmentEnvironment("ASPNETCORE_ENVIRONMENT")
+            || DemoCatalogTarget.Parse(server, database, confirmation) is not { } target)
         {
-            Console.Error.WriteLine("Use --seed-demo-catalog, --enrich-demo-catalog or --seed-demo-images, followed by --environment Development --server <LocalDB alias> --database <catalog> --confirm <LocalDB alias>/<catalog>.");
-            Console.Error.WriteLine("Both environment variables must be unset or Development. A non-system LocalDB catalog and exact confirmation are required.");
+            Console.Error.WriteLine("Use --seed-demo-catalog, --enrich-demo-catalog or --seed-demo-images, followed by --environment Development --server <local server> --database <catalog> --confirm <local server>/<catalog>.");
+            Console.Error.WriteLine(@"Both environment variables must be unset or Development. Use (localdb)\Instance or a local SQL Server Express host and instance such as .\SQLEXPRESS, a non-system catalog, and exact confirmation.");
             return 2;
         }
 
         var connection = new SqlConnectionStringBuilder
         {
-            DataSource = server,
-            InitialCatalog = database,
+            DataSource = target.DataSource,
+            InitialCatalog = target.Database,
             IntegratedSecurity = true,
             Encrypt = true,
             TrustServerCertificate = true,
@@ -56,12 +52,21 @@ internal static class DemoCatalogCommand
             await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
                 .UseSqlServer(connection.ConnectionString).Options);
             await db.Database.OpenConnectionAsync();
-            var actualCatalog = await db.Database.SqlQueryRaw<string>("SELECT DB_NAME() AS [Value]").SingleAsync();
-            var isLocalDb = await db.Database.SqlQueryRaw<int>(
-                "SELECT COALESCE(CONVERT(int, SERVERPROPERTY('IsLocalDB')), 0) AS [Value]").SingleAsync();
-            if (isLocalDb != 1 || !string.Equals(actualCatalog, database, StringComparison.OrdinalIgnoreCase))
+            var actual = await db.Database.SqlQuery<DemoCatalogDatabaseIdentity>($"""
+                SELECT DB_NAME() AS DatabaseName,
+                    CONVERT(int, SERVERPROPERTY('IsLocalDB')) AS IsLocalDb,
+                    CONVERT(int, SERVERPROPERTY('EngineEdition')) AS EngineEdition,
+                    CONVERT(nvarchar(128), SERVERPROPERTY('ComputerNamePhysicalNetBIOS')) AS MachineName,
+                    CONVERT(nvarchar(128), SERVERPROPERTY('InstanceName')) AS InstanceName,
+                    CONVERT(nvarchar(40), CONNECTIONPROPERTY('net_transport')) AS Transport,
+                    (SELECT CONVERT(nvarchar(512), [value]) FROM sys.extended_properties
+                     WHERE class = 0 AND major_id = 0 AND minor_id = 0 AND name = {DemoCatalogTarget.ApprovalPropertyName}) AS DevelopmentApproval
+                """).SingleAsync();
+            if (!target.Matches(actual))
             {
-                Console.Error.WriteLine("The connected database did not match the confirmed LocalDB target.");
+                Console.Error.WriteLine(target.IsLocalDb
+                    ? "The connected database did not match the confirmed LocalDB target."
+                    : "The connected database must match the confirmed local SQL Server Express instance and catalog over shared memory and have the matching Development approval. See docs/demo-catalog.md.");
                 return 2;
             }
 
@@ -72,7 +77,7 @@ internal static class DemoCatalogCommand
                 return 2;
             }
 
-            Console.WriteLine($"Verified target {server}/{actualCatalog} ({knownMigrations.Length} migrations).");
+            Console.WriteLine($"Verified target {server}/{actual.DatabaseName} ({knownMigrations.Length} migrations).");
             var unitOfWork = new UnitOfWork(db, NullLogger<UnitOfWork>.Instance);
             if (images is not null)
             {
@@ -116,8 +121,6 @@ internal static class DemoCatalogCommand
             return 1;
         }
     }
-
-    private static bool IsSafeName(string value) => Regex.IsMatch(value, @"\A[A-Za-z0-9][A-Za-z0-9_-]{0,127}\z");
 
     private static bool IsDevelopmentEnvironment(string key) =>
         Environment.GetEnvironmentVariable(key) is null or "Development";
