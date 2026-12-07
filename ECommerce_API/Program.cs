@@ -26,7 +26,7 @@ using Microsoft.OpenApi;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
-if (args.Contains(DemoCatalogCommand.Name, StringComparer.OrdinalIgnoreCase))
+if (args.Any(DemoCatalogCommand.IsCommand))
 {
     Environment.ExitCode = await DemoCatalogCommand.RunAsync(args);
     return;

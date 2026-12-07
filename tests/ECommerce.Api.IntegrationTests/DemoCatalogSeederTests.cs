@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ECommerce.Api.IntegrationTests;
 
-public sealed class DemoCatalogSeederTests
+public sealed partial class DemoCatalogSeederTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -162,7 +162,7 @@ public sealed class DemoCatalogSeederTests
     }
 
     private static async Task<(int ExitCode, string Output)> RunCommandAsync(LocalDbDatabase database,
-        string environment = "Development", bool confirm = true)
+        string environment = "Development", bool confirm = true, string command = "--seed-demo-catalog")
     {
         await database.VerifyOwnershipAsync();
         var server = $@"(localdb)\{database.InstanceName}";
@@ -175,7 +175,7 @@ public sealed class DemoCatalogSeederTests
         start.Environment["DOTNET_ENVIRONMENT"] = environment;
         start.Environment["ASPNETCORE_ENVIRONMENT"] = environment;
         var confirmation = confirm ? $"{server}/{database.DatabaseName}" : "different-target";
-        foreach (var arg in new[] { typeof(Program).Assembly.Location, "--seed-demo-catalog", "--environment", "Development",
+        foreach (var arg in new[] { typeof(Program).Assembly.Location, command, "--environment", "Development",
             "--server", server, "--database", database.DatabaseName, "--confirm", confirmation })
         {
             start.ArgumentList.Add(arg);

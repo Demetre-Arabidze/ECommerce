@@ -11,17 +11,23 @@ namespace ECommerce_API;
 internal static class DemoCatalogCommand
 {
     internal const string Name = "--seed-demo-catalog";
+    internal const string EnrichmentName = "--enrich-demo-catalog";
+
+    internal static bool IsCommand(string argument) =>
+        argument.Equals(Name, StringComparison.OrdinalIgnoreCase) ||
+        argument.Equals(EnrichmentName, StringComparison.OrdinalIgnoreCase);
 
     internal static async Task<int> RunAsync(string[] args)
     {
-        if (args is not [Name, "--environment", "Development", "--server", var server, "--database", var database, "--confirm", var target]
+        if (args is not [var command, "--environment", "Development", "--server", var server, "--database", var database, "--confirm", var target]
+            || command is not (Name or EnrichmentName)
             || !server.StartsWith(@"(localdb)\", StringComparison.OrdinalIgnoreCase)
             || !IsSafeName(server[@"(localdb)\".Length..]) || !IsSafeName(database)
             || new[] { "master", "tempdb", "model", "msdb" }.Contains(database, StringComparer.OrdinalIgnoreCase)
             || !string.Equals(target, $"{server}/{database}", StringComparison.Ordinal)
             || !IsDevelopmentEnvironment("DOTNET_ENVIRONMENT") || !IsDevelopmentEnvironment("ASPNETCORE_ENVIRONMENT"))
         {
-            Console.Error.WriteLine("Use --seed-demo-catalog --environment Development --server <LocalDB alias> --database <catalog> --confirm <LocalDB alias>/<catalog>.");
+            Console.Error.WriteLine("Use --seed-demo-catalog or --enrich-demo-catalog, followed by --environment Development --server <LocalDB alias> --database <catalog> --confirm <LocalDB alias>/<catalog>.");
             Console.Error.WriteLine("Both environment variables must be unset or Development. A non-system LocalDB catalog and exact confirmation are required.");
             return 2;
         }
@@ -58,7 +64,22 @@ internal static class DemoCatalogCommand
             }
 
             Console.WriteLine($"Verified target {server}/{actualCatalog} ({knownMigrations.Length} migrations).");
-            var seeder = new DemoCatalogSeeder(db, new UnitOfWork(db, NullLogger<UnitOfWork>.Instance));
+            var unitOfWork = new UnitOfWork(db, NullLogger<UnitOfWork>.Instance);
+            if (command == EnrichmentName)
+            {
+                var report = await new DemoCatalogEnricher(db, unitOfWork, TimeProvider.System).EnrichAsync();
+                if (report.AlreadyApplied)
+                {
+                    Console.WriteLine("Demo enrichment was already applied. Existing records were preserved.");
+                    return 0;
+                }
+                Console.WriteLine($"Enrichment: {report.EligibleProducts} eligible products, {report.StockMovements} stock movements, {report.Specifications} specifications, {report.Discounts} discounts.");
+                foreach (var skipped in report.Skipped)
+                    Console.WriteLine($"  {skipped}");
+                return report.Skipped.Count == 0 ? 0 : 3;
+            }
+
+            var seeder = new DemoCatalogSeeder(db, unitOfWork);
             var result = await seeder.SeedAsync();
             Report("Categories", result.Categories);
             Report("Products", result.Products);

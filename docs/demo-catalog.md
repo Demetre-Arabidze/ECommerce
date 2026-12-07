@@ -2,7 +2,7 @@
 
 The demo catalog adds six parent categories, 24 subcategories, and 72 electronics products, with three products per subcategory. It includes 66 active products and six inactive ones. Prices are illustrative GEL amounts, and descriptions are demo copy. The model names include discontinued products. [Lenovo ThinkCentre M70q Gen 4](https://psref.lenovo.com/Product/ThinkCentre/ThinkCentre_M70q_Gen_4) · [HyperX ChargePlay Duo for PS5](https://uk.hyperx.com/products/hyperx-chargeplay-duo-ps5-controller-charging-station?variant=42076299919516)
 
-All new products start with stock zero. Inventory, images, specifications, and discounts are reserved for Phase 10.1G.
+The base command creates products with stock zero. The separate enrichment command adds opening inventory, specifications, and example discounts. Images are deferred.
 
 ## Confirm the target
 
@@ -55,3 +55,36 @@ The report counts created, skipped, and conflicting definitions separately. Matc
 | `3` | Safe insertions committed and the listed conflicts were left for review |
 
 Normal API startup leaves the demo catalog alone. Close the dedicated terminal when finished. If you used a disposable catalog, use its documented cleanup procedure.
+
+## Enrich the same confirmed catalog
+
+Use the target verification above and run the current base command first. Then type the same target when prompted for enrichment. Keep both commands in Development. For an older Phase 10.1F catalog, use a fresh disposable database to try the full dataset.
+
+```powershell
+$env:DOTNET_ENVIRONMENT = 'Development'
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+Write-Host "Selected enrichment target: $demoServer/$demoCatalog"
+$demoConfirm = Read-Host 'Type the complete target exactly as displayed'
+dotnet run --project ECommerce_API -c Release --no-launch-profile -- --enrich-demo-catalog --environment Development --server $demoServer --database $demoCatalog --confirm $demoConfirm
+$demoExit = $LASTEXITCODE
+Write-Host "Demo enrichment exit code: $demoExit"
+```
+
+| Fresh demo catalog | Expected result |
+| --- | --- |
+| Products | 72 eligible |
+| Active stock examples | 43 healthy, 15 at the low-stock threshold, and eight at zero |
+| Inactive stock examples | Six at zero |
+| Opening stock | 58 `StockIn` movements with no staff actor |
+| Specifications | 432, six per product |
+| Discounts | Five examples across product, category, and storewide scopes |
+
+Specifications contain the model, brand, product type, typical use, setup guidance, and source label. They are illustrative listing data. Confirm technical details with the manufacturer.
+
+The discounts include an active fixed GEL product offer, an active category percentage offer, a scheduled product offer, and expired and disabled storewide examples. Windows are set in UTC on the first successful enrichment and are never moved on rerun. The category offer is skipped if its category is unowned or contains products outside the verified demo dataset. Normal category pricing rules still apply to products later added to that category. The storewide examples are deliberately ineligible so they cannot alter prices for unrelated products.
+
+The base command records ownership only for the rows it inserts. The ownership manifest and enrichment marker use a database-level SQL Server extended property named `NexoraDemoCatalogV1` and participate in the same transactions as the catalog writes. A name match alone never enrolls an existing row. Pre-existing catalogs seeded by Phase 10.1F have no provenance and are left alone. Keep the metadata with the database and leave it intact during normal edits. [SQL Server extended properties](https://learn.microsoft.com/sql/relational-databases/system-stored-procedures/sp-addextendedproperty-transact-sql)
+
+Enrichment uses the shared inventory repository and skips stock when a product already has stock, a movement history, or edited minimum or status settings. Stock, movements, specifications, discounts, and the completion marker commit together. Existing specification names and discount names are preserved. The completion marker prevents subsequent reruns from replenishing stock, restoring deleted rows, or recreating promotions. It also preserves intentionally skipped records on rerun. Neither command starts the web host or email services, and demo stock changes suppress staff notifications.
+
+Exit `0` means enrichment applied without skips or was already applied. Exit `3` reports ownership or preservation skips, with any eligible writes committed together. Exit `1` indicates a failure to complete, and exit `2` indicates a rejected target or environment. For full examples, keep the seeding target disposable and apply enrichment immediately after base seeding.

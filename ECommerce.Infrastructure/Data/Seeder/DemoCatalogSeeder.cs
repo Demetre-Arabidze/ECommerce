@@ -19,6 +19,8 @@ public sealed class DemoCatalogSeeder(ApplicationDbContext db, IUnitOfWork unitO
         var productConflicts = new List<string>();
         var roots = new Dictionary<string, Category?>();
         var leaves = new Dictionary<string, Category?>();
+        var newCategories = new List<Category>();
+        var newProducts = new List<Product>();
 
         await unitOfWork.ExecuteCategoryMutationAsync(async () =>
         {
@@ -45,6 +47,7 @@ public sealed class DemoCatalogSeeder(ApplicationDbContext db, IUnitOfWork unitO
                 Validate(request);
                 var category = new Category { Name = request.Name, ParentId = request.ParentId };
                 db.Categories.Add(category);
+                newCategories.Add(category);
                 categoriesCreated++;
                 return category;
             }
@@ -99,16 +102,28 @@ public sealed class DemoCatalogSeeder(ApplicationDbContext db, IUnitOfWork unitO
                         CategoryId = category.Id, MinimumStock = item.MinimumStock, Status = item.Status
                     };
                     Validate(request);
-                    db.Products.Add(new Product
+                    var product = new Product
                     {
                         Name = request.Name, Brand = request.Brand, Description = request.Description!, Price = request.Price,
                         CategoryId = request.CategoryId, MinimumStock = request.MinimumStock, Status = request.Status, Stock = 0
-                    });
+                    };
+                    db.Products.Add(product);
+                    newProducts.Add(product);
                     productsCreated++;
                 }
             }
             if (productsCreated > 0)
                 await unitOfWork.SaveChangesAsync();
+
+            if (categoriesCreated > 0 || productsCreated > 0)
+            {
+                var stored = await DemoCatalogManifest.ReadAsync(db);
+                var manifest = stored ?? new DemoCatalogManifest([], [], false);
+                manifest.Categories.UnionWith(newCategories.Select(row => row.Id));
+                foreach (var product in newProducts)
+                    manifest.Products[product.Id] = product.CreatedAt.Ticks;
+                await manifest.WriteAsync(db, update: stored is not null);
+            }
         });
 
         return new DemoCatalogSeedResult(

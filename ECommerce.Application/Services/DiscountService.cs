@@ -65,8 +65,7 @@ namespace ECommerce.Application.Services
 
             await ExecuteTargetMutationAsync(request, async () =>
             {
-                await ValidateRequestAsync(request);
-                ApplyRequest(discount, request);
+                await ApplyValidatedRequestAsync(discount, request, _productRepository, _categoryRepository);
                 await _discountRepository.AddAsync(discount);
                 await _unitOfWork.SaveChangesAsync();
             });
@@ -83,8 +82,7 @@ namespace ECommerce.Application.Services
             {
                 var discount = await _discountRepository.GetByIdAsync(id)
                     ?? throw new NotFoundException("Discount not found.");
-                await ValidateRequestAsync(request);
-                ApplyRequest(discount, request);
+                await ApplyValidatedRequestAsync(discount, request, _productRepository, _categoryRepository);
                 await _unitOfWork.SaveChangesAsync();
             });
 
@@ -93,6 +91,13 @@ namespace ECommerce.Application.Services
 
         private Task ExecuteTargetMutationAsync(SaveDiscountDto request, Func<Task> operation) =>
             request.CategoryId.HasValue ? _unitOfWork.ExecuteCategoryMutationAsync(operation) : operation();
+
+        public static async Task ApplyValidatedRequestAsync(Discount discount, SaveDiscountDto request,
+            IProductRepository products, ICategoryRepository categories)
+        {
+            await ValidateRequestAsync(request, products, categories);
+            ApplyRequest(discount, request);
+        }
 
         // DELETE
         public async Task DeleteAsync(int id)
@@ -135,8 +140,8 @@ namespace ECommerce.Application.Services
         }
 
         // VALIDATION
-        private async Task ValidateRequestAsync(
-            SaveDiscountDto request)
+        private static async Task ValidateRequestAsync(SaveDiscountDto request,
+            IProductRepository products, ICategoryRepository categories)
         {
             var context = new ValidationContext(request);
             var results = new List<ValidationResult>();
@@ -194,14 +199,14 @@ namespace ECommerce.Application.Services
             }
 
             if (request.ProductId.HasValue &&
-                !await _productRepository.ExistsAsync(
+                !await products.ExistsAsync(
                     request.ProductId.Value))
             {
                 throw new NotFoundException("Product not found.");
             }
 
             if (request.CategoryId.HasValue &&
-                !await _categoryRepository.ExistsAsync(
+                !await categories.ExistsAsync(
                     request.CategoryId.Value))
             {
                 throw new NotFoundException("Category not found.");
