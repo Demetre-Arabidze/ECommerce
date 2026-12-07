@@ -1,6 +1,6 @@
 # Email integration acceptance
 
-Run this walkthrough on Windows with synthetic accounts, a private LocalDB instance, and a loopback Mailpit inbox. It covers the nine Phase 10.1 notifications and the behavior of the transactional outbox. Record the commit, order and product IDs, and observed inbox counts as you go. The walkthrough is an acceptance procedure awaiting execution.
+Run this walkthrough on Windows with synthetic accounts, a private LocalDB instance, and a loopback Mailpit inbox. It covers the nine Phase 10.1 notifications and the behavior of the transactional outbox. Record the commit, order and product IDs, and observed inbox counts as you go. [Reported acceptance results](#reported-manual-acceptance)
 
 ## 1. Create the disposable environment
 
@@ -183,6 +183,13 @@ Stop the API with **Ctrl+C** in its own terminal. The existing role seeder has c
 
 ```powershell
 Invoke-AcceptanceSql @'
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET ARITHABORT ON;
+SET NUMERIC_ROUNDABORT OFF;
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 DECLARE @staff int = (SELECT Id FROM dbo.AspNetUsers WHERE NormalizedEmail = N'NEXORA.STAFF@EXAMPLE.TEST');
@@ -349,3 +356,15 @@ Remove-Item Env:\JwtSettings__Secret, Env:\EmailOutbox__EncryptionKey
 ```
 
 Close the API terminal to discard the remaining process settings. Mark the walkthrough complete only after the nine message types, replay and disabled controls, SMTP recovery, and disposable cleanup have been observed.
+
+## Reported manual acceptance
+
+The operator reported all nine types through Angular, the real API, disposable LocalDB, the Outbox worker, MailKit, and loopback Mailpit. This includes order cancellation through both customer and staff, as well as password change and the three staff notification types.
+
+- A confirmed checkout produced one customer email and two distinct staff emails from three configured address entries. Processing produced no additional message. The unconfirmed shopper could check out and only the staff emails were sent. Checkout replay produced no duplicates.
+- Low-stock alerts appeared on threshold crossings and did not repeat within the same range. Direct depletion produced out-of-stock alerts only. Restocking was silent and allowed subsequent alerts.
+- Inventory operations succeeded while Mailpit was unavailable. Queued messages delivered automatically after Mailpit returned.
+- During account setup, ODBC `sqlcmd` returned SQL Server error 1934 on an update with `QUOTED_IDENTIFIER` off. The session settings in step 3 resolved the filtered-index requirements, and the synthetic staff account then opened the staff dashboard.
+- The operator reported applying all eleven migrations, running the API in `NexoraEmailAcceptance` and Angular on `localhost:4200`, and completing disposable cleanup. The run used synthetic addresses. Real delivery and the regular development database were outside the run.
+
+The disabled-notification walkthrough was performed, but its individual outcomes were not separately recorded. Exhaustive HTML/plain-text fields, raw MIME, unauthorized link checks, JWT revocation checks, and encryption metadata are also not separately recorded.

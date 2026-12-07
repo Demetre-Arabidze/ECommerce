@@ -12,6 +12,7 @@ using ECommerce.Infrastructure.Email.Outbox;
 using ECommerce.Infrastructure.Identity;
 using ECommerce.Infrastructure.Queries;
 using ECommerce.Infrastructure.Repositories;
+using ECommerce_API;
 using ECommerce_API.Authentication;
 using ECommerce_API.Middlewares;
 using Mapster;
@@ -24,6 +25,12 @@ using Microsoft.Net.Http.Headers;
 using Microsoft.OpenApi;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+
+if (args.Contains(DemoCatalogCommand.Name, StringComparer.OrdinalIgnoreCase))
+{
+    Environment.ExitCode = await DemoCatalogCommand.RunAsync(args);
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 var authenticationSecurity = builder.Configuration.GetSection(AuthenticationSecurityOptions.SectionName)

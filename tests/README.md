@@ -360,6 +360,8 @@ try {
 
 Expect eleven migrations and successful cleanup of the disposable databases and instances. [Manual staff stock alert check](../docs/email-service.md#manual-staff-stock-alert-check)
 
+For one browser and Mailpit run covering all nine notifications, use the [consolidated email integration acceptance walkthrough](../docs/email-integration-acceptance.md).
+
 ## GitHub Actions CI
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs Nexora CI on pushes to `main`, development branches such as `develop` or `development/**`, and `feature/**` including `feature/angular-frontend`. It also runs for pull requests targeting `main` and manual dispatches. For same-repository branches with an open pull request to `main`, the routing job lets the pull request run perform the checks. If the lookup fails, the push runs the checks. Obsolete runs are cancelled for the same branch or pull request.
